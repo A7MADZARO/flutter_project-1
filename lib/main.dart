@@ -31,22 +31,18 @@ class _LoginPageState extends State<LoginPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('My Courses Notebook')),
-      body: Center(
-        child: SingleChildScrollView(
+      body: Padding(
           padding: const EdgeInsets.all(24),
           child: Form(
             key: formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: ListView(
               children: [
                 const Icon(Icons.book, size: 70, color: Colors.teal),
-                const SizedBox(height: 16),
                 const Text(
                   'Login',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 24),
                 TextFormField(
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
@@ -58,14 +54,12 @@ class _LoginPageState extends State<LoginPage> {
                     if (value == null || value.trim().isEmpty) {
                       return 'Enter your email';
                     }
-                    if (!RegExp(r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$')
-                        .hasMatch(value.trim())) {
+                    if (!value.contains('@')) {
                       return 'Enter a valid email';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
                 TextFormField(
                   obscureText: true,
                   decoration: const InputDecoration(
@@ -80,7 +74,6 @@ class _LoginPageState extends State<LoginPage> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
@@ -95,7 +88,6 @@ class _LoginPageState extends State<LoginPage> {
               ],
             ),
           ),
-        ),
       ),
     );
   }
@@ -108,18 +100,18 @@ class CoursesPage extends StatefulWidget {
 }
 class _CoursesPageState extends State<CoursesPage> {
   final List<Course> courses = [
-    Course('Mobile Development', 'CS301', 'Course instructor', 'Flutter and Dart', 'Important')
-      ..entries.addAll([
+    Course('Mobile Development', 'CS301', 'Course instructor', 'Flutter and Dart', 'Important', color: 'Orange',
+      entries: [
         Entry('Flutter widgets', 'Row, Column and Container are layout widgets.', 'Lecture note'),
         Entry('Phase 1 submission', 'Submit the Flutter source code.', 'Important date', eventDate: DateTime(2026, 12, 10)),
         Entry('Flutter documentation', 'https://docs.flutter.dev', 'Resource'),
       ]),
-    Course('Object Oriented Programming', 'CS202', 'Course instructor', 'Classes and objects', 'Normal')
-      ..entries.add(Entry('Inheritance', 'A class can inherit from another class.', 'Lecture note')),
+    Course('Object Oriented Programming', 'CS202', 'Course instructor', 'Classes and objects', 'Normal',
+      entries: [Entry('Inheritance', 'A class can inherit from another class.', 'Lecture note')]),
   ];
   Future<void> editCourse([Course? course]) async {
     final result = await Navigator.push<Course>(context, MaterialPageRoute(builder: (context) => CourseForm(course: course)));
-    if (result != null) {
+    if (result != null && context.mounted) {
       setState(() {
         if (course == null) { courses.add(result); }
         else { result.entries = course.entries; courses[courses.indexOf(course)] = result; }
@@ -139,13 +131,13 @@ class _CoursesPageState extends State<CoursesPage> {
         itemBuilder: (context, index) {
           final course = courses[index];
           return Card(margin: const EdgeInsets.all(8), child: ListTile(
-            leading: Icon(Icons.book, color: course.color, size: 36),
+            leading: Icon(Icons.book, color: getColor(course.color), size: 36),
             title: Text(course.name),
             subtitle: Text('${course.code} • ${course.entries.length} entries\n${course.importance}'),
             isThreeLine: true,
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (context) => NotebookPage(course: course)));
-              if (mounted) setState(() {});
+              if (context.mounted) setState(() {});
             },
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -162,10 +154,8 @@ class _CoursesPageState extends State<CoursesPage> {
                     });
                   },
                 ),
-                PopupMenuButton<String>(onSelected: (value) async {
-                  if (value == 'Edit') { await editCourse(course); }
-                  else if (await confirmDelete(context) && mounted) { setState(() { courses.remove(course); }); }
-                }, itemBuilder: (context) => const [PopupMenuItem(value: 'Edit', child: Text('Edit')), PopupMenuItem(value: 'Delete', child: Text('Delete'))]),
+                IconButton(icon: const Icon(Icons.edit), onPressed: () => editCourse(course)),
+                IconButton(icon: const Icon(Icons.delete), onPressed: () { setState(() { courses.remove(course); }); }),
               ],
             ),
           ));
@@ -173,15 +163,6 @@ class _CoursesPageState extends State<CoursesPage> {
       floatingActionButton: FloatingActionButton(onPressed: () => editCourse(), child: const Icon(Icons.add)),
     );
   }
-}
-
-Future<bool> confirmDelete(BuildContext context) async {
-  return await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-    title: const Text('Delete item?'), content: const Text('This cannot be undone.'), actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-      TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-    ],
-  )) ?? false;
 }
 
 class CourseForm extends StatefulWidget {
@@ -193,13 +174,13 @@ class CourseForm extends StatefulWidget {
 class _CourseFormState extends State<CourseForm> {
   final formKey = GlobalKey<FormState>();
   late String name, code, instructor, description;
-  late String importance;
+  late String importance, color;
   @override
   void initState() {
     super.initState();
     name = widget.course?.name ?? ''; code = widget.course?.code ?? '';
     instructor = widget.course?.instructor ?? ''; description = widget.course?.description ?? '';
-    importance = widget.course?.importance ?? 'Normal';
+    importance = widget.course?.importance ?? 'Normal'; color = widget.course?.color ?? 'Teal';
   }
   @override
   Widget build(BuildContext context) {
@@ -209,26 +190,19 @@ class _CourseFormState extends State<CourseForm> {
         inputField('Course code', code, (v) => code = v),
         inputField('Instructor', instructor, (v) => instructor = v),
         inputField('Description', description, (v) => description = v, requiredField: false),
-        const Text('Course Importance'),
-        DropdownButton<String>(
-          value: importance,
-          isExpanded: true,
-          items: const [
-            DropdownMenuItem(value: 'Normal', child: Text('Normal')),
-            DropdownMenuItem(value: 'Important', child: Text('Important')),
-            DropdownMenuItem(value: 'Featured', child: Text('Featured')),
-          ],
-          onChanged: (value) {
-            setState(() {
-              importance = value!;
-            });
-          },
+        TextButton(
+          onPressed: () { setState(() { importance = next(importanceLevels, importance); }); },
+          child: Text('Importance: $importance'),
+        ),
+        TextButton(
+          onPressed: () { setState(() { color = next(colors, color); }); },
+          child: Text('Color: $color', style: TextStyle(color: getColor(color))),
         ),
         ElevatedButton(onPressed: () {
           if (formKey.currentState!.validate()) {
             formKey.currentState!.save();
             Navigator.pop(context, Course(name, code, instructor, description,
-              importance, favorite: widget.course?.favorite ?? false));
+              importance, color: color, favorite: widget.course?.favorite ?? false));
           }
         }, child: const Text('Save')),
       ])));
@@ -254,10 +228,12 @@ class _NotebookPageState extends State<NotebookPage> {
   bool bookmarksOnly = false;
   Future<void> editEntry([Entry? entry]) async {
     final result = await Navigator.push<Entry>(context, MaterialPageRoute(builder: (context) => EntryForm(entry: entry)));
-    if (result != null) setState(() {
-      if (entry == null) { widget.course.entries.add(result); }
-      else { widget.course.entries[widget.course.entries.indexOf(entry)] = result; }
-    });
+    if (result != null && context.mounted) {
+      setState(() {
+        if (entry == null) { widget.course.entries.add(result); }
+        else { widget.course.entries[widget.course.entries.indexOf(entry)] = result; }
+      });
+    }
   }
   @override
   Widget build(BuildContext context) {
@@ -270,20 +246,15 @@ class _NotebookPageState extends State<NotebookPage> {
       body: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${widget.course.code} | ${widget.course.instructor}'), Text(widget.course.description),
-          const SizedBox(height: 10),
           TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search notes', border: OutlineInputBorder()), onChanged: (v) { setState(() { search = v; }); }),
-          Row(children: [Expanded(child: DropdownButton<String>(isExpanded: true, value: type,
-            items: ['All', ...types].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: (v) { setState(() { type = v!; }); })),
+          Row(children: [Expanded(child: TextButton(onPressed: () { setState(() { type = next(filters, type); }); }, child: Text('Type: $type'))),
             IconButton(tooltip: 'Bookmarks only', icon: Icon(bookmarksOnly ? Icons.bookmark : Icons.bookmark_border), onPressed: () { setState(() { bookmarksOnly = !bookmarksOnly; }); })]),
         ])),
         Expanded(child: visible.isEmpty ? const Center(child: Text('No entries found')) : ListView.builder(itemCount: visible.length, itemBuilder: (context, index) {
           final entry = visible[index];
           return EntryCard(entry: entry, onOpen: () => Navigator.push(context, MaterialPageRoute(builder: (context) => EntryDetails(entry: entry))),
             onBookmark: () { setState(() { entry.bookmarked = !entry.bookmarked; }); },
-            onEdit: () => editEntry(entry), onDelete: () async {
-              if (await confirmDelete(context) && mounted) setState(() { widget.course.entries.remove(entry); });
-            });
+            onEdit: () => editEntry(entry), onDelete: () { setState(() { widget.course.entries.remove(entry); }); });
         })),
       ]), floatingActionButton: FloatingActionButton(onPressed: () => editEntry(), child: const Icon(Icons.add)));
   }
@@ -291,7 +262,7 @@ class _NotebookPageState extends State<NotebookPage> {
 
 class EntryCard extends StatelessWidget {
   final Entry entry;
-  final VoidCallback onOpen, onBookmark, onEdit, onDelete;
+  final void Function() onOpen, onBookmark, onEdit, onDelete;
   const EntryCard({super.key, required this.entry, required this.onOpen, required this.onBookmark, required this.onEdit, required this.onDelete});
   @override
   Widget build(BuildContext context) {
@@ -299,7 +270,8 @@ class EntryCard extends StatelessWidget {
       title: Text(entry.title), subtitle: Text('${entry.type}\n${dateText(entry.createdAt)}'), isThreeLine: true, onTap: onOpen,
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(icon: Icon(entry.bookmarked ? Icons.bookmark : Icons.bookmark_border), onPressed: onBookmark),
-        PopupMenuButton<String>(onSelected: (v) { if (v == 'Edit') { onEdit(); } else { onDelete(); } }, itemBuilder: (context) => const [PopupMenuItem(value: 'Edit', child: Text('Edit')), PopupMenuItem(value: 'Delete', child: Text('Delete'))]),
+        IconButton(icon: const Icon(Icons.edit), onPressed: onEdit),
+        IconButton(icon: const Icon(Icons.delete), onPressed: onDelete),
       ]),
     ));
   }
@@ -313,8 +285,8 @@ class EntryDetails extends StatelessWidget {
     return Scaffold(appBar: AppBar(title: const Text('Entry details')), body: ListView(padding: const EdgeInsets.all(16), children: [
       Text(entry.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
       Text(entry.type), Text('Created: ${dateText(entry.createdAt)}'),
-      if (entry.eventDate != null) Text('Event: ${dateText(entry.eventDate!)}'),
-      const Divider(), Text(entry.content, style: const TextStyle(fontSize: 17)),
+      Text(entry.eventDate == null ? 'No event date' : 'Event: ${dateText(entry.eventDate!)}'),
+      Text(entry.content, style: const TextStyle(fontSize: 17)),
     ]));
   }
 }
@@ -339,19 +311,23 @@ class _EntryFormState extends State<EntryForm> {
     return Scaffold(appBar: AppBar(title: Text(widget.entry == null ? 'Add entry' : 'Edit entry')),
       body: Form(key: formKey, child: ListView(padding: const EdgeInsets.all(16), children: [
         inputField('Title', title, (v) => title = v),
-        DropdownButton<String>(isExpanded: true, value: type, items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) { setState(() { type = v!; }); }),
+        TextButton(onPressed: () { setState(() { type = next(types, type); }); }, child: Text('Type: $type')),
         inputField('Content', content, (v) => content = v, lines: 5),
-        Row(children: [Expanded(child: TextButton(onPressed: () async {
-          final date = await showDatePicker(context: context, initialDate: eventDate ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-          if (date != null && mounted) setState(() { eventDate = date; });
-        }, child: Text(eventDate == null ? 'Choose event date' : dateText(eventDate!)))),
-        IconButton(onPressed: () { setState(() { eventDate = null; }); }, icon: const Icon(Icons.clear))]),
+        TextFormField(
+          initialValue: eventDate?.toString().substring(0, 10) ?? '',
+          decoration: const InputDecoration(labelText: 'Event date (2026-12-25)', border: OutlineInputBorder()),
+          validator: (v) {
+            if (v!.trim().isEmpty) return null;
+            try { DateTime.parse(v.trim()); return null; } on FormatException { return 'Wrong date format'; }
+          },
+          onSaved: (v) => eventDate = v!.trim().isEmpty ? null : DateTime.parse(v.trim()),
+        ),
         ElevatedButton(onPressed: () {
           if (!formKey.currentState!.validate()) return;
-          if (type == 'Important date' && eventDate == null) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choose an event date'))); return;
-          }
           formKey.currentState!.save();
+          if (type == 'Important date' && eventDate == null) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter an event date'))); return;
+          }
           Navigator.pop(context, Entry(title, content, type, eventDate: eventDate, bookmarked: widget.entry?.bookmarked ?? false, createdAt: widget.entry?.createdAt));
         }, child: const Text('Save')),
       ])));

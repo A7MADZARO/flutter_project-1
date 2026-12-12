@@ -2,22 +2,23 @@ import 'package:flutter/material.dart';
 
 class Course {
   String name, code, instructor, description;
-  String importance;
+  String importance, color;
   bool favorite;
-  List<Entry> entries = [];
+  List<Entry> entries;
 
   Course(this.name, this.code, this.instructor, this.description,
-      this.importance, {this.favorite = false});
+      this.importance, {this.favorite = false, this.color = 'Teal', List<Entry>? entries})
+      : entries = entries ?? [];
+}
 
-  Color get color {
-    if (importance == 'Important') {
-      return Colors.orange;
-    }
-    if (importance == 'Featured') {
-      return Colors.indigo;
-    }
-    return Colors.teal;
+Color getColor(String name) {
+  if (name == 'Orange') {
+    return Colors.orange;
   }
+  if (name == 'Indigo') {
+    return Colors.indigo;
+  }
+  return Colors.teal;
 }
 
 class Entry {
@@ -31,4 +32,15 @@ class Entry {
 }
 
 const types = ['Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
+const filters = ['All', 'Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
+const importanceLevels = ['Normal', 'Important', 'Featured'];
+const colors = ['Teal', 'Orange', 'Indigo'];
 String dateText(DateTime date) => '${date.day}/${date.month}/${date.year}';
+
+String next(List<String> list, String value) {
+  int i = list.indexOf(value) + 1;
+  if (i == list.length) {
+    i = 0;
+  }
+  return list[i];
+}
