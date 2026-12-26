@@ -1,12 +1,15 @@
 name: my_courses_notebook
-description: Course notebook phase 1
+description: Personal course notebooks backed by Supabase.
 publish_to: none
-version: 1.0.0+1
+version: 2.0.0+2
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
+  supabase_flutter: ^2.18.5
+  image_picker: ^1.2.4
+  flutter_secure_storage: ^10.3.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

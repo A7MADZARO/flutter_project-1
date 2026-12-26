@@ -1,46 +1,58 @@
-import 'package:flutter/material.dart';
+typedef Json = Map<String, dynamic>;
+
+String day(DateTime d) => d.toIso8601String().split('T').first;
+
+List<Entry> timeline(List<Course> courses) =>
+    courses.expand((c) => c.entries).where((e) => e.eventDate != null).toList()
+      ..sort((a, b) => a.eventDate!.compareTo(b.eventDate!));
+
+const levels = ['Normal', 'Important', 'Featured'];
+const colors = ['Teal', 'Indigo', 'Orange', 'Rose', 'Blue'];
 
 class Course {
-  String name, code, instructor, description;
-  String importance, color;
-  bool favorite;
-  List<Entry> entries;
-
-  Course(this.name, this.code, this.instructor, this.description,
-      this.importance, {this.favorite = false, this.color = 'Teal', List<Entry>? entries})
-      : entries = entries ?? [];
+  final String id, name, code, instructor, description, color, importance;
+  final bool favorite;
+  final List<Entry> entries = [];
+  Course.fromJson(Map<String, dynamic> j)
+    : id = j['id'],
+      name = j['name'],
+      code = j['code'],
+      instructor = j['instructor'] ?? '',
+      description = j['description'] ?? '',
+      color = j['color'] ?? 'Teal',
+      importance = j['importance'] ?? 'Normal',
+      favorite = j['favorite'] ?? false;
 }
 
-Color getColor(String name) {
-  if (name == 'Orange') {
-    return Colors.orange;
-  }
-  if (name == 'Indigo') {
-    return Colors.indigo;
-  }
-  return Colors.teal;
-}
+const types = [
+  'Lecture note',
+  'Important date',
+  'Announcement',
+  'Resource',
+  'General note',
+];
 
 class Entry {
-  String title, content, type;
-  DateTime createdAt;
-  DateTime? eventDate;
-  bool bookmarked;
-  Entry(this.title, this.content, this.type, {this.eventDate,
-    this.bookmarked = false, DateTime? createdAt})
-      : createdAt = createdAt ?? DateTime.now();
-}
-
-const types = ['Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
-const filters = ['All', 'Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
-const importanceLevels = ['Normal', 'Important', 'Featured'];
-const colors = ['Teal', 'Orange', 'Indigo'];
-String dateText(DateTime date) => '${date.day}/${date.month}/${date.year}';
-
-String next(List<String> list, String value) {
-  int i = list.indexOf(value) + 1;
-  if (i == list.length) {
-    i = 0;
+  final String id, courseId, title, content, type;
+  final String? attachment;
+  final DateTime createdAt;
+  final DateTime? eventDate;
+  final bool bookmarked;
+  Entry.fromJson(Map<String, dynamic> j)
+    : id = j['id'],
+      courseId = j['course_id'],
+      title = j['title'],
+      content = j['content'],
+      type = j['category'],
+      attachment = j['attachment_path'],
+      bookmarked = j['is_bookmarked'] ?? false,
+      createdAt = DateTime.parse(j['created_at']).toLocal(),
+      eventDate = DateTime.tryParse(j['event_date'] ?? '');
+  bool matches(String search, String filter, bool starred) {
+    final term = search.trim().toLowerCase();
+    return (!starred || bookmarked) &&
+        (filter == 'All' || filter == type) &&
+        (title.toLowerCase().contains(term) ||
+            content.toLowerCase().contains(term));
   }
-  return list[i];
 }
