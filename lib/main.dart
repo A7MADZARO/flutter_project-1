@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'
-    show Supabase, FlutterAuthClientOptions;
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase, FlutterAuthClientOptions;
 
 import 'pages/courses_page.dart';
 import 'pages/login_page.dart';
@@ -29,13 +28,14 @@ class MyApp extends StatelessWidget {
       title: 'My Courses Notebook',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: paper,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: pine,
-          primary: pine,
-          surface: Colors.white,
+        cardTheme: const CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          margin: EdgeInsets.only(bottom: 12),
+          clipBehavior: Clip.antiAlias,
         ),
+        scaffoldBackgroundColor: paper,
+        colorScheme: ColorScheme.fromSeed(seedColor: pine, primary: pine, surface: Colors.white),
         appBarTheme: const AppBarTheme(
           backgroundColor: paper,
           foregroundColor: ink,

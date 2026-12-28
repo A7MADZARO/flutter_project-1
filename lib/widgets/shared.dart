@@ -2,15 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/notebook_api.dart';
 
-const paper = Color(0xffF5F6F2),
-    ink = Color(0xff152E30),
-    pine = Color(0xff086454);
-const heading = TextStyle(
-  fontSize: 29,
-  fontWeight: FontWeight.w800,
-  color: ink,
-  letterSpacing: -1,
-);
+const paper = Color(0xffF5F6F2), ink = Color(0xff152E30), pine = Color(0xff086454);
+const heading = TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: ink, letterSpacing: -1);
 const label = TextStyle(
   fontSize: 11,
   letterSpacing: 1.65,
@@ -25,8 +18,7 @@ Color colorOf(String c) =>
       'Blue': Color(0xff246797),
     }[c] ??
     pine;
-String message(Object e) =>
-    e is Problem ? e.message : 'Something went wrong. Try again.';
+String message(Object e) => e is Problem ? e.message : 'Something went wrong. Try again.';
 void tell(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text)));
@@ -34,11 +26,11 @@ Future<T?> open<T>(BuildContext c, Widget child) =>
     Navigator.push<T>(c, MaterialPageRoute(builder: (_) => child));
 Widget narrow(Widget child) => Align(
   alignment: Alignment.topCenter,
-  child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 760),
-    child: child,
-  ),
+  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: child),
 );
+Widget pageList(List<Widget> children) =>
+    narrow(ListView(padding: const EdgeInsets.all(20), children: children));
+
 Widget field(
   String title,
   String value,
@@ -57,115 +49,112 @@ Widget field(
     onSaved: (v) => save(v!.trim()),
   ),
 );
-Widget choices(
+List<DropdownMenuItem<String>> optionsFor(Map<String, String> items) => [
+  for (final item in items.entries)
+    DropdownMenuItem(
+      value: item.key,
+      child: Text(item.value, overflow: TextOverflow.ellipsis),
+    ),
+];
+
+Widget choices(String title, String value, List<String> options, ValueChanged<String> select) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: title),
+        items: optionsFor({
+          for (final option in [value, ...options]) option: option,
+        }),
+        onChanged: (v) => select(v!),
+      ),
+    );
+Future<bool> confirm(
+  BuildContext c,
   String title,
-  String value,
-  List<String> options,
-  ValueChanged<String> select,
-) => Padding(
-  padding: const EdgeInsets.only(bottom: 14),
-  child: DropdownButtonFormField<String>(
-    initialValue: value,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: title),
-    items: {
-      value,
-      ...options,
-    }.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-    onChanged: (v) => select(v!),
-  ),
-);
-Future<bool> confirm(BuildContext c, String title, String details) async =>
+  String details, {
+  String action = 'Delete',
+}) async =>
     await showDialog<bool>(
       context: c,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(details),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade800),
+            style: action == 'Delete'
+                ? FilledButton.styleFrom(backgroundColor: Colors.red.shade800)
+                : null,
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(action),
           ),
         ],
       ),
     ) ??
     false;
 
-class BookBadge extends StatelessWidget {
-  final Color color;
-  final double size;
-  const BookBadge({super.key, required this.color, this.size = 50});
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size * 1.14,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Row(
-      children: [
-        SizedBox(width: size * .14),
-        const VerticalDivider(color: Colors.white38, width: 1),
-        Expanded(
-          child: Icon(
-            Icons.menu_book_rounded,
-            color: Colors.white,
-            size: size * .48,
-          ),
-        ),
-      ],
-    ),
-  );
-}
+Widget book(Color color, {double size = 50}) => Container(
+  width: size,
+  height: size * 1.12,
+  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10)),
+  child: Icon(Icons.menu_book_rounded, color: Colors.white, size: size * .52),
+);
 
-class Retry extends StatelessWidget {
-  final VoidCallback onRetry;
-  final Object error;
-  const Retry({super.key, required this.onRetry, required this.error});
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message(error), textAlign: TextAlign.center),
-          TextButton.icon(
-            icon: const Icon(Icons.refresh),
-            onPressed: onRetry,
-            label: const Text('Try again'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
+Widget addButton(String title, VoidCallback? onPressed) => FloatingActionButton.extended(
+  onPressed: onPressed,
+  heroTag: null,
+  backgroundColor: pine,
+  foregroundColor: Colors.white,
+  icon: const Icon(Icons.add),
+  label: Text(title),
+);
 
-class Empty extends StatelessWidget {
-  final String text;
-  final IconData icon;
-  const Empty(this.text, this.icon, {super.key});
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 12),
-    child: Column(
-      children: [
-        Icon(icon, size: 52, color: pine),
-        const SizedBox(height: 16),
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, color: ink),
-        ),
+Widget editMenu(String kind, VoidCallback edit, VoidCallback remove, {bool enabled = true}) =>
+    PopupMenuButton<String>(
+      enabled: enabled,
+      onSelected: (action) => action == 'edit' ? edit() : remove(),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: 'edit', child: Text('Edit $kind')),
+        PopupMenuItem(value: 'delete', child: Text('Delete $kind')),
       ],
-    ),
-  );
+    );
+
+Widget actionIcon(String title, IconData icon, VoidCallback? onTap) =>
+    IconButton(tooltip: title, icon: Icon(icon), onPressed: onTap);
+
+Widget retry(String error, VoidCallback onRetry) => Center(
+  child: ListTile(
+    title: Text(error),
+    trailing: TextButton(onPressed: onRetry, child: const Text('Try again')),
+  ),
+);
+
+Widget empty(String text) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 42),
+  child: Text(text, textAlign: TextAlign.center),
+);
+
+// Screens use the same loading and error handling for backend requests.
+abstract class RequestState<T extends StatefulWidget> extends State<T> {
+  bool busy = false;
+  String? error;
+
+  Future<void> run(Future<void> Function() request) async {
+    if (busy || !mounted) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await request();
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 }
 
 Future<void> cleanup(NotebookApi api, String path, BuildContext context) async {
@@ -173,7 +162,7 @@ Future<void> cleanup(NotebookApi api, String path, BuildContext context) async {
     await api.removeImage(path);
   } catch (_) {
     if (context.mounted) {
-      tell(context, 'Record deleted. Could not remove the attached file.');
+      tell(context, 'Could not remove the previous image.');
     }
   }
 }

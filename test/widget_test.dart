@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:my_courses_notebook/pages/entry_details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_courses_notebook/main.dart';
 import 'package:my_courses_notebook/models.dart';
@@ -31,6 +32,20 @@ class TestApi extends ChangeNotifier implements NotebookApi {
   String name = '';
   final writes = <Json>[];
   bool fail = false;
+  String? scope, requested;
+  @override
+  Future<AiResult> assist(
+    String action, {
+    String? question,
+    String? courseId,
+    String? entryId,
+  }) async {
+    scope = courseId;
+    requested = entryId;
+    if (fail) throw const Problem('Too many requests.');
+    if (question == 'Unknown') return const AiResult('', []);
+    return const AiResult('Sample result', ['n']);
+  }
 
   @override
   Future<void> authenticate(
@@ -74,6 +89,61 @@ class TestApi extends ChangeNotifier implements NotebookApi {
 }
 
 void main() {
+  testWidgets('Ask a course, handle insufficient context and open a source', (
+    t,
+  ) async {
+    final api = TestApi(uid: 'test');
+    await t.pumpWidget(MyApp(api: api));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Computer Science'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Ask this course'));
+    await t.pumpAndSettle();
+    Future<void> ask(String text) async {
+      await t.enterText(find.byKey(const ValueKey('question')), text);
+      await t.tap(find.text('Ask Gemini'));
+      await t.pumpAndSettle();
+    }
+
+    await ask('Unknown');
+    expect(find.textContaining('not enough'), findsOneWidget);
+    api.fail = true;
+    await ask('Example');
+    expect(find.text('Too many requests.'), findsOneWidget);
+    api.fail = false;
+    await ask('Last lecture?');
+    expect(api.scope, 'one');
+    expect(find.text('Sample result'), findsOneWidget);
+    await t.ensureVisible(find.text('Arabic'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Arabic'));
+    await t.pumpAndSettle();
+    expect(find.text('Summarize'), findsOneWidget);
+    expect(find.text('Organize'), findsOneWidget);
+  });
+  testWidgets('Draft changes require explicit approval', (t) async {
+    final api = TestApi(uid: 'test');
+    final entry = (await api.load()).first.entries.first;
+    await t.pumpWidget(MaterialApp(home: Details(api, entry)));
+    await t.tap(find.text('Summarize'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Generate summary'));
+    await t.pumpAndSettle();
+    expect(api.requested, entry.id);
+    expect(api.writes, isEmpty);
+    await t.tap(find.text('Replace original'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(api.writes, isEmpty);
+    await t.tap(find.text('Replace original'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Replace'));
+    await t.pumpAndSettle();
+    expect(api.writes.single['content'], 'Sample result');
+    expect(entry.content, 'Sample result');
+  });
+
   test('Read an existing secure session and clear it on logout', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final storage = SessionStorage();
@@ -211,17 +281,13 @@ void main() {
     final jpeg = Uint8List(12)..setAll(0, [255, 216, 255]);
     expect(imageType(jpeg), 'jpeg');
   });
-  test('Course and entry mappings retain preferences and attachment', () {
-    final item = Course.fromJson({
-      ...course,
-      'favorite': true,
-      'color': 'Rose',
-    });
+  test('Course color, code and entry attachment are preserved', () {
+    final item = Course.fromJson({...course, 'color': 'Rose'});
     final entry = Entry.fromJson({
       ...note('2027-02-03'),
       'attachment_path': 'a/1.jpeg',
     });
-    expect(item.favorite, isTrue);
+    expect(item.code, 'CS');
     expect(item.color, 'Rose');
     expect(entry.bookmarked, isTrue);
     expect(entry.attachment, 'a/1.jpeg');
