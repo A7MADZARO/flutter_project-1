@@ -1,46 +1,54 @@
-import 'package:flutter/material.dart';
+typedef Json = Map<String, dynamic>;
+
+String day(DateTime d) => d.toIso8601String().split('T').first;
+
+List<Entry> timeline(List<Course> courses) =>
+    courses.expand((c) => c.entries).where((e) => e.eventDate != null).toList()
+      ..sort((a, b) => a.eventDate!.compareTo(b.eventDate!));
+
+const colors = ['Teal', 'Indigo', 'Orange', 'Rose', 'Blue'];
 
 class Course {
-  String name, code, instructor, description;
-  String importance, color;
-  bool favorite;
-  List<Entry> entries;
-
-  Course(this.name, this.code, this.instructor, this.description,
-      this.importance, {this.favorite = false, this.color = 'Teal', List<Entry>? entries})
-      : entries = entries ?? [];
-}
-
-Color getColor(String name) {
-  if (name == 'Orange') {
-    return Colors.orange;
-  }
-  if (name == 'Indigo') {
-    return Colors.indigo;
-  }
-  return Colors.teal;
-}
-
-class Entry {
-  String title, content, type;
-  DateTime createdAt;
-  DateTime? eventDate;
-  bool bookmarked;
-  Entry(this.title, this.content, this.type, {this.eventDate,
-    this.bookmarked = false, DateTime? createdAt})
-      : createdAt = createdAt ?? DateTime.now();
+  final String id, name, code, instructor, description, color;
+  final List<Entry> entries = [];
+  Course.fromJson(Json j)
+    : id = j['id'],
+      name = j['name'],
+      code = j['code'],
+      instructor = j['instructor'] ?? '',
+      description = j['description'] ?? '',
+      color = j['color'] ?? 'Teal';
 }
 
 const types = ['Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
-const filters = ['All', 'Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
-const importanceLevels = ['Normal', 'Important', 'Featured'];
-const colors = ['Teal', 'Orange', 'Indigo'];
-String dateText(DateTime date) => '${date.day}/${date.month}/${date.year}';
 
-String next(List<String> list, String value) {
-  int i = list.indexOf(value) + 1;
-  if (i == list.length) {
-    i = 0;
+class AiResult {
+  final String answer;
+  final List<String> sources;
+  const AiResult(this.answer, this.sources);
+}
+
+class Entry {
+  final String id, courseId, title, type;
+  String content;
+  final String? attachment;
+  final DateTime createdAt;
+  final DateTime? eventDate;
+  final bool bookmarked;
+  Entry.fromJson(Json j)
+    : id = j['id'],
+      courseId = j['course_id'],
+      title = j['title'],
+      content = j['content'],
+      type = j['category'],
+      attachment = j['attachment_path'],
+      bookmarked = j['is_bookmarked'] ?? false,
+      createdAt = DateTime.parse(j['created_at']).toLocal(),
+      eventDate = DateTime.tryParse(j['event_date'] ?? '');
+  bool matches(String search, String filter, bool onlyBookmarks) {
+    final term = search.trim().toLowerCase();
+    return (!onlyBookmarks || bookmarked) &&
+        (filter == 'All' || filter == type) &&
+        (title.toLowerCase().contains(term) || content.toLowerCase().contains(term));
   }
-  return list[i];
 }
