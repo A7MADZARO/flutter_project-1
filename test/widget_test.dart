@@ -67,11 +67,14 @@ class TestApi extends ChangeNotifier implements NotebookApi {
   }
 
   @override
-  Future<List<Course>> load() async {
+  Future<List<Course>> load({String? courseId}) async {
+    loads.add(courseId);
     final item = Course.fromJson(course);
     item.entries.add(Entry.fromJson(note('2027-01-05')));
     return [item];
   }
+
+  final loads = <String?>[];
 
   @override
   Future<Json> write(String table, Json? values, [String? id]) async {
@@ -89,6 +92,21 @@ class TestApi extends ChangeNotifier implements NotebookApi {
 }
 
 void main() {
+  testWidgets('Refreshing a notebook requests only the open course', (t) async {
+    final api = TestApi(uid: 'student');
+    await t.pumpWidget(MyApp(api: api));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Computer Science'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Refresh'));
+    await t.pumpAndSettle();
+    expect(api.loads, [null, 'one']);
+    expect(find.text('Arabic'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(api.loads, [null, 'one', null]);
+  });
+
   testWidgets('Ask a course, handle insufficient context and open a source', (
     t,
   ) async {
