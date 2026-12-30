@@ -20,8 +20,8 @@ class _NotebookPageState extends RequestState<NotebookPage> {
   bool bookmarked = false;
 
   Future<void> refresh() => run(() async {
-    final data = await widget.api.load();
-    c = data.firstWhere((item) => item.id == c.id);
+    final courses = await widget.api.load(courseId: c.id);
+    c = courses.single;
   });
   Future<void> edit([Entry? entry]) async {
     if (await open<bool>(context, Editor.note(widget.api, c, entry)) == true && mounted) {

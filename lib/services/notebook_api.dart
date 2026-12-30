@@ -159,15 +159,18 @@ class NotebookApi extends ChangeNotifier {
 
   Future<void> logout() => _run(() => _supabase.auth.signOut(scope: sb.SignOutScope.local));
 
-  Future<List<Json>> _rows(String table) async {
+  Future<List<Json>> _rows(String table, String? courseId) async {
     const size = 250;
     final rows = <Json>[];
     final owner = uid;
     if (owner == null) throw const Problem('Sign in again.');
     while (true) {
-      final batch = await _supabase
-          .from(table)
-          .select()
+      var query = _supabase.from(table).select();
+      if (courseId != null) {
+        final column = table == 'courses' ? 'id' : 'course_id';
+        query = query.eq(column, courseId);
+      }
+      final batch = await query
           .order('created_at', ascending: false)
           .order('id', ascending: true)
           .range(rows.length, rows.length + size - 1);
@@ -177,8 +180,14 @@ class NotebookApi extends ChangeNotifier {
     }
   }
 
-  Future<List<Course>> load() => _run(() async {
-    final [courses, notes] = await Future.wait([_rows('courses'), _rows('notes')]);
+  Future<List<Course>> load({String? courseId}) => _run(() async {
+    final [courses, notes] = await Future.wait([
+      _rows('courses', courseId),
+      _rows('notes', courseId),
+    ]);
+    if (courseId != null && courses.isEmpty) {
+      throw const Problem('The course no longer exists. Refresh your list.', 404);
+    }
     return buildNotebooks(courses, notes);
   });
 
