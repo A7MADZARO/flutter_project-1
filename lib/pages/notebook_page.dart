@@ -20,8 +20,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
   bool bookmarked = false;
 
   Future<void> refresh() => run(() async {
-    final courses = await widget.api.load(courseId: course.id);
-    course = courses.single;
+    course = (await widget.api.load(courseId: course.id)).single;
   });
 
   Future<void> edit([Entry? entry]) async {
@@ -32,15 +31,12 @@ class _NotebookPageState extends RequestState<NotebookPage> {
 
   Future<void> remove(Entry entry) async {
     final api = widget.api;
-    if (!await confirm(context, 'Delete entry?', entry.title) || !mounted) {
-      return;
-    }
+    final confirmed = await confirm(context, 'Delete entry?', entry.title);
+    if (!confirmed || !mounted) return;
     await run(() async {
       await api.write('notes', null, entry.id);
       course.entries.remove(entry);
-      if (entry.attachment != null && mounted) {
-        await cleanup(api, entry.attachment!, context);
-      }
+      if (mounted) await cleanup(api, entry.attachment, context);
     });
   }
 
@@ -56,14 +52,8 @@ class _NotebookPageState extends RequestState<NotebookPage> {
   }
 
   Widget filters() {
-    final options = <String, String>{'All': 'All types'};
-    for (final type in types) {
-      options[type] = type;
-    }
-    for (final entry in course.entries) {
-      if (entry.type != 'All') options[entry.type] = entry.type;
-    }
-    if (filter != 'All') options[filter] = filter;
+    final categories = {'All', ...types, for (final entry in course.entries) entry.type, filter};
+    final options = {for (final type in categories) type: type == 'All' ? 'All types' : type};
     return Row(
       children: [
         Expanded(
@@ -117,15 +107,12 @@ class _NotebookPageState extends RequestState<NotebookPage> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Entry> visible = [];
-    for (final entry in course.entries) {
-      if (entry.matches(search, filter, bookmarked)) visible.add(entry);
-    }
-    String subtitle = course.code;
-    if (course.instructor.isNotEmpty) {
-      if (subtitle.isNotEmpty) subtitle += '   /   ';
-      subtitle += course.instructor;
-    }
+    final visible = course.entries.where((entry) => entry.matches(search, filter, bookmarked));
+    final info = [course.code, course.instructor];
+    final subtitle = info.where((text) => text.isNotEmpty).join('   /   ');
+    final emptyText = course.entries.isEmpty
+        ? 'Add your first entry.'
+        : 'No entries match your filters.';
     return Scaffold(
       appBar: AppBar(
         title: Text(course.name),
@@ -154,10 +141,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
         const SizedBox(height: 12),
         if (busy) const LinearProgressIndicator(),
         if (error != null) retry(error!, refresh),
-        if (visible.isEmpty)
-          empty(
-            course.entries.isEmpty ? 'Add your first entry.' : 'No entries match your filters.',
-          ),
+        if (visible.isEmpty) empty(emptyText),
         for (final entry in visible) entryCard(entry),
         const SizedBox(height: 80),
       ]),

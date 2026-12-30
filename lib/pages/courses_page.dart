@@ -36,20 +36,16 @@ class _CoursesPageState extends RequestState<CoursesPage> {
   }
 
   Future<void> remove(Course course) async {
-    final yes = await confirm(
-      context,
-      'Delete ${course.name}?',
-      'This also deletes its entries and images.',
-    );
+    const warning = 'This also deletes its entries and images.';
+    final yes = await confirm(context, 'Delete ${course.name}?', warning);
     if (!yes || !mounted) return;
     final server = api;
     await run(() async {
       await server.write('courses', null, course.id);
       courses.remove(course);
-      for (final e in course.entries) {
-        if (mounted && e.attachment != null) {
-          await cleanup(server, e.attachment!, context);
-        }
+      for (final entry in course.entries) {
+        if (!mounted) return;
+        await cleanup(server, entry.attachment, context);
       }
     });
   }

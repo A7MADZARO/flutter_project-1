@@ -33,10 +33,7 @@ class _DetailsState extends State<Details> {
         );
       }
       if (!snapshot.hasData) return const LinearProgressIndicator();
-      return Image.memory(
-        snapshot.data!,
-        errorBuilder: (_, a, b) => const Text('Image unavailable.'),
-      );
+      return noteImage(snapshot.data!, error: 'Image unavailable.');
     },
   );
 
@@ -126,19 +123,16 @@ class _AssistantState extends RequestState<Assistant> {
 
   // A summary uses one note. A question can use notes from several courses.
   List<Entry> findSources(List<String> sourceIds) {
-    final Map<String, Entry> notes = {};
     final selected = widget.entry;
+    final notes = <String, Entry>{};
     if (selected != null) {
       notes[selected.id] = selected;
     } else {
       for (final course in widget.courses) {
         if (scope.isNotEmpty && course.id != scope) continue;
-        for (final entry in course.entries) {
-          notes[entry.id] = entry;
-        }
+        notes.addAll({for (final entry in course.entries) entry.id: entry});
       }
     }
-
     final List<Entry> found = [];
     for (final id in sourceIds) {
       final entry = notes[id];
@@ -234,9 +228,8 @@ class _AssistantState extends RequestState<Assistant> {
 
   @override
   Widget build(BuildContext context) {
-    String button = 'Ask Gemini';
-    if (widget.mode == 'summarize') button = 'Generate summary';
-    if (widget.mode == 'organize') button = 'Organize note';
+    const labels = {'summarize': 'Generate summary', 'organize': 'Organize note'};
+    final button = labels[widget.mode] ?? 'Ask Gemini';
     final info = ask
         ? 'Gemini receives your question and up to 5 relevant note excerpts.'
         : 'Gemini receives this note without images. Nothing changes until you confirm.';
