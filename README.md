@@ -44,4 +44,4 @@ flutter test
 node --test checks/assistant.mjs
 ```
 
-The last command uses Node.js 24 and needs no npm install. The [test report](docs/ai-tests.md) distinguishes local results, one known lecture-selection failure and live checks still to perform.
+The last command uses Node.js 24 and needs no npm install. The [test report](docs/ai-tests.md) covers lecture selection, live two-account isolation and remaining demo checks.

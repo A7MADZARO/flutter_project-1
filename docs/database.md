@@ -90,4 +90,17 @@ The [Edge Function](../supabase/functions/notebook-ai/index.ts) validates the ca
 4. With B's normal session, verify the backend returns no A rows when filtering by A's test IDs and denies download of A's test path. Verify that B cannot insert a note into A's course. Confirm A's data remains unchanged. Do not use privileged dashboard credentials to simulate B.
 5. Each user should be able to edit and delete their own sample records. Record the actual outcome before the demo.
 
-**Verification status** — The two-account walkthrough and storage deletion check are pending. The diagram and policy description alone do not establish live isolation.
+### Live results on 2026-12-30
+
+Two independent Supabase clients used the Flutter data service with the public project key and separate test sessions. These checks ran against the hosted project, without a device UI or admin credentials.
+
+| Check | Observed result |
+| --- | --- |
+| Register, sign out and sign back in | Both accounts authenticated independently. |
+| Own data | Both created and edited a course, added and bookmarked a lecture, and uploaded and downloaded a PNG. |
+| Cross-account reads | Each saw only its own course and note. Direct lookups of the other IDs returned no rows. Both cross-account image downloads were denied. |
+| Cross-account writes | Updating the other note affected zero rows. Adding a note to the other course was denied in both directions. Original titles stayed unchanged. |
+| Assistant | The deployed function returned no answer or sources for the other account's course in either direction. |
+| Cleanup | Both users deleted their notes and courses, saw empty notebooks and signed out. The immediate post-delete image checks were inconclusive. A subsequent dashboard check showed an empty bucket. |
+
+This run did not test session persistence after a device restart or deletion of another account's image.

@@ -100,7 +100,32 @@ test('Missing token blocks access', async () => {
   assert.equal(r.prompt, undefined);
 });
 
-test('Latest lecture takes priority over older keyword matches', { todo: 'Review ranking' }, async () => {
+test('Latest lecture takes priority over older keyword matches', async () => {
   const r = await run({ ...ask, question: 'Did we cover widget in the last lecture?' });
+  assert.equal(r.query.get('category'), 'eq.Lecture note');
+  assert.equal(r.query.get('order'), 'created_at.desc,id.desc');
+  assert.equal(r.query.get('limit'), '1');
   assert.deepEqual(r.prompt.notes.map(n => n.text), [latest.content]);
+  assert.deepEqual(r.data.sources, [entryId]);
+});
+
+test('Arabic question identifies a course by code across notebooks', async () => {
+  const r = await run({ action: 'ask', question: 'شو أخذنا بآخر محاضرة cs301 عن Widget؟' },
+    { rows: [other, latest, older] });
+  assert.equal(r.query.get('category'), 'eq.Lecture note');
+  assert.equal(r.query.get('limit'), '150');
+  assert.deepEqual(r.prompt.notes.map(n => n.text), [latest.content]);
+});
+
+test('No lectures means no answer even if another note matches', async () => {
+  const r = await run(ask, { rows: [{ ...latest, category: 'Resource' }] });
+  assert.equal(r.prompt, undefined);
+  assert.deepEqual(r.data, { answer: '', sources: [] });
+});
+
+test('Ordinary keyword questions still find older material', async () => {
+  const r = await run({ ...ask, question: 'What did we record about Widget?' },
+    { answer: older.content });
+  assert.equal(r.query.has('category'), false);
+  assert.deepEqual(r.data, { answer: older.content, sources: [older.id] });
 });

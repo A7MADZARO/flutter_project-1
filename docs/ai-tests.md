@@ -2,11 +2,11 @@
 
 [Setup](../README.md) · [Schema and policies](database.md)
 
-**Local run, 2026-12-30** · Application revision `f0a2ed1` · Node.js 24.21.0
+**Local run, 2026-12-30** · Latest-lecture fix · Node.js 24.21.0
 
 Run `node --test checks/assistant.mjs` from the repository root. The [test harness](../checks/assistant.mjs) executes the actual [Edge Function](../supabase/functions/notebook-ai/index.ts) with simulated Auth, database and Gemini responses. It inspects the outgoing query, selected excerpts, source mapping and returned HTTP status. The example answers are fixtures. No live model generated them and no credentials are needed.
 
-**Result** — 8 passed out of 9. Case 9 reproduced a wrong selection. Node reports it as a known `TODO`, so a zero exit code does not mean all nine expectations were met.
+**Result** — 12 passed out of 12, with no skipped cases. Case 9 previously selected F1 because of a keyword. The function now filters lectures before applying the row limit and preserves newest-first order. Across courses, it looks for a course name or code among the latest 150 lectures and otherwise uses the newest lecture.
 
 ## Sample data
 
@@ -16,7 +16,7 @@ Run `node --test checks/assistant.mjs` from the repository root. The [test harne
 | Flutter (CS301) | 2026-01-03 | Rows and columns | F2 |
 | OOP (CS201) | 2026-01-04 | Inheritance | O1 |
 
-All three fixtures use the title `Layout`. Only case 2 includes O1. For a manual replay, create the notes in the order above. The app assigns creation times.
+All three fixtures use the title `Layout`. Cases 2 and 10 include O1. For a manual replay, create the notes in the order above. The app assigns creation times.
 
 ## Expected and actual results
 
@@ -30,7 +30,10 @@ All three fixtures use the title `Layout`. Only case 2 includes O1. For a manual
 | 6 | Organize F2 | Send F2 alone and return the organized draft with its source. | “Layout” heading, Rows and Columns bullets, F2's ID. | Pass |
 | 7 | Simulate provider HTTP 429 and 500 | Preserve rate limit and map failure to a gateway error. | HTTP 429 and 502 respectively. | Pass |
 | 8 | Omit the bearer token | Reject before accessing notes or Gemini. | HTTP 401, neither service called. | Pass |
-| 9 | Flutter only, “Did we cover widget in the last lecture?” | Select F2 by recency even though F1 mentions widget. | Selected F1, “Widget basics”. The keyword score outweighed recency. | **Known failure** |
+| 9 | Flutter only, “Did we cover widget in the last lecture?” | Select F2 by recency even though F1 mentions widget. | Sent F2 only, with a lecture filter and query limit of one. | Pass |
+| 10 | “شو أخذنا بآخر محاضرة cs301 عن Widget؟” across courses | Match CS301 despite case and punctuation. | Sent F2, excluding newer O1 and older F1. | Pass |
+| 11 | Only a Resource exists | Do not substitute a resource for a lecture. | Empty answer and sources, no provider call. | Pass |
+| 12 | “What did we record about Widget?” | Normal keyword search should still find F1. | Returned “Widget basics” with F1's ID. | Pass |
 
 ## Flutter checks
 
@@ -43,7 +46,7 @@ All three fixtures use the title `Layout`. Only case 2 includes O1. For a manual
 
 ## Live demo checklist
 
-**Pending** — No deployed Supabase or Gemini calls were made in this run. Use synthetic data only. Record the date, deployed revision, returned answer and opened source for each live run. Never include tokens.
+On 2026-12-30, two authenticated clients queried the deployed assistant using each other's test course IDs. This tested data isolation only. It did not exercise a live Gemini answer or the new lecture selection on the server.
 
 | Action | Expected behavior | Live observation |
 | --- | --- | --- |
@@ -51,4 +54,4 @@ All three fixtures use the title `Layout`. Only case 2 includes O1. For a manual
 | Add an OOP Important date with an event date next Tuesday in the next calendar week. Ask “What important dates do I have next week?” | Cite the OOP entry with its saved date across all courses. Exclude it in Flutter-only scope. | Pending |
 | Summarize and organize F2. Cancel one draft, approve the other and reopen the note. | Preserve the original after cancellation. Persist only the approved text. | Pending |
 | Disconnect the test device during a question, reconnect and retry. | Show recoverable feedback. The notebook should remain usable. | Pending |
-| Repeat with a second test account as described in the [isolation check](database.md#verify-the-deployment). | Never return the first user's content or sources. | Pending |
+| Query the other account's test course in both directions. | Never return the other user's content or sources. | Passed. Both requests returned empty answers and source lists. See the [isolation check](database.md#verify-the-deployment). |

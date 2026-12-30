@@ -15,7 +15,20 @@ const reply = (status: number, data: object = {}) =>
 const id = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const recent = new Map<string, number>();
 
+function latestLecture(q: string) {
+  return /lectures?|محاضر/i.test(q) && /\b(last|latest|most recent)\b|آخر|اخر|أحدث|احدث/i.test(q);
+}
+
 function choose(notes: Note[], q: string) {
+  if (latestLecture(q)) {
+    // The query already orders lectures newest first. Never rank them by note text.
+    const lectures = notes.filter(n => n.category === "Lecture note");
+    const normalize = (s: string) => " " + s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+    const question = normalize(q);
+    const named = lectures.find(n => [n.courses.name, n.courses.code]
+      .some(s => s.trim() && question.includes(normalize(s))));
+    return named ? [named] : lectures.slice(0, 1);
+  }
   const words = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const skip = new Set("the what when who where how which is in of to for a an my i on did we have about do was were last latest next week important dates date record recorded cover lecture lectures and this me tell show all are شو عن ما هل في متى من آخر اخر عندي الاسبوع الأسبوع الجاي القادم مواعيد تواريخ محاضرة".split(" "));
   const terms = [...new Set(words.filter(w => w.length > 1 && !skip.has(w)))];
@@ -30,10 +43,6 @@ function choose(notes: Note[], q: string) {
     if (announcement && n.category === "Announcement") score += 2;
     return { n, score };
   }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
-  if (lecture && /\blast\b|\blatest\b|آخر|اخر/i.test(q)) {
-    const last = ranked.find(x => x.n.category === "Lecture note");
-    return last ? [last.n] : [];
-  }
   return ranked.slice(0, 5).map(x => x.n);
 }
 
@@ -88,7 +97,10 @@ async function handle(req: Request) {
   const offset = Number(body.offsetMinutes);
   const today = new Date(now + (Number.isInteger(offset) && Math.abs(offset) <= 840 ? offset : 0) * 60000);
   const iso = (d: Date) => d.toISOString().slice(0, 10);
-  if (ask && /next week|ال[أا]سبوع (الجاي|القادم|المقبل)/i.test(q)) {
+  if (ask && latestLecture(q)) {
+    query.set("category", "eq.Lecture note");
+    if (courseId) query.set("limit", "1");
+  } else if (ask && /next week|ال[أا]سبوع (الجاي|القادم|المقبل)/i.test(q)) {
     const monday = new Date(today);
     monday.setUTCDate(today.getUTCDate() + 7 - ((today.getUTCDay() + 6) % 7));
     query.append("event_date", "gte." + iso(monday));
