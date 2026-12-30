@@ -21,12 +21,13 @@ class Editor extends StatefulWidget {
 class _EditorState extends RequestState<Editor> {
   final form = GlobalKey<FormState>();
   final Json values = {};
-  late final e = widget.entry, c = widget.course;
-  late String color = c?.color ?? 'Teal', category = e?.type ?? types.first;
-  late bool bookmarked = e?.bookmarked ?? false;
-  late DateTime? event = e?.eventDate;
-  late String? existing = e?.attachment;
-  Uint8List? picked;
+  late final Entry? entry = widget.entry;
+  late final Course? course = widget.course;
+  late String color = course?.color ?? 'Teal', category = entry?.type ?? types.first;
+  late bool bookmarked = entry?.bookmarked ?? false;
+  late DateTime? event = entry?.eventDate;
+  late String? existingPath = entry?.attachment;
+  Uint8List? selectedImage;
 
   Future<void> choose() => run(() async {
     final file = await ImagePicker().pickImage(
@@ -39,7 +40,7 @@ class _EditorState extends RequestState<Editor> {
     if (await file.length() > 3145728) throw const Problem('Maximum image size is 3 MB.');
     final data = await file.readAsBytes();
     imageType(data);
-    picked = data;
+    selectedImage = data;
   });
 
   void save() {
@@ -54,7 +55,7 @@ class _EditorState extends RequestState<Editor> {
         await saveNote();
       } else {
         values['color'] = color;
-        await widget.api.write('courses', values, c?.id);
+        await widget.api.write('courses', values, course?.id);
       }
       if (mounted) Navigator.pop(context, true);
     });
@@ -62,17 +63,20 @@ class _EditorState extends RequestState<Editor> {
 
   Future<void> saveNote() async {
     final api = widget.api;
-    final uploaded = picked == null ? null : await api.upload(picked!);
-    final path = uploaded ?? existing;
+    String? uploaded;
+    if (selectedImage != null) {
+      uploaded = await api.upload(selectedImage!);
+    }
+    final path = uploaded ?? existingPath;
     values.addAll({
-      'course_id': c!.id,
+      'course_id': course!.id,
       'is_bookmarked': bookmarked,
       'category': category,
       'event_date': event == null ? null : day(event!),
       'attachment_path': path,
     });
     try {
-      await api.write('notes', values, e?.id);
+      await api.write('notes', values, entry?.id);
     } on Problem catch (err) {
       // A timeout can occur after saving. Only undo a rejected upload.
       if (uploaded != null && err.status >= 400 && err.status < 500) {
@@ -82,7 +86,7 @@ class _EditorState extends RequestState<Editor> {
       }
       rethrow;
     }
-    final old = e?.attachment;
+    final old = entry?.attachment;
     if (mounted && old != null && old != path) {
       await cleanup(api, old, context);
     }
@@ -100,12 +104,12 @@ class _EditorState extends RequestState<Editor> {
   }
 
   List<Widget> courseFields() => [
-    field('Course name', c?.name ?? '', (v) => values['name'] = v),
-    field('Course code', c?.code ?? '', (v) => values['code'] = v),
-    field('Instructor', c?.instructor ?? '', (v) => values['instructor'] = v, optional: true),
+    field('Course name', course?.name ?? '', (v) => values['name'] = v),
+    field('Course code', course?.code ?? '', (v) => values['code'] = v),
+    field('Instructor', course?.instructor ?? '', (v) => values['instructor'] = v, optional: true),
     field(
       'Description',
-      c?.description ?? '',
+      course?.description ?? '',
       (v) => values['description'] = v,
       lines: 3,
       optional: true,
@@ -114,13 +118,13 @@ class _EditorState extends RequestState<Editor> {
   ];
 
   List<Widget> entryFields() {
-    final hasImage = existing != null || picked != null;
+    final hasImage = existingPath != null || selectedImage != null;
     return [
-      Text(c!.name, style: label),
+      Text(course!.name, style: label),
       const SizedBox(height: 14),
-      field('Title', e?.title ?? '', (v) => values['title'] = v),
+      field('Title', entry?.title ?? '', (v) => values['title'] = v),
       choices('Entry type', category, types, (v) => category = v),
-      field('Content', e?.content ?? '', (v) => values['content'] = v, lines: 5),
+      field('Content', entry?.content ?? '', (v) => values['content'] = v, lines: 5),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.calendar_today_outlined),
@@ -136,8 +140,12 @@ class _EditorState extends RequestState<Editor> {
         value: bookmarked,
         onChanged: (v) => setState(() => bookmarked = v),
       ),
-      if (picked != null)
-        Image.memory(picked!, height: 150, errorBuilder: (_, a, b) => const Text('Invalid image')),
+      if (selectedImage != null)
+        Image.memory(
+          selectedImage!,
+          height: 150,
+          errorBuilder: (_, a, b) => const Text('Invalid image'),
+        ),
       OutlinedButton.icon(
         onPressed: choose,
         icon: const Icon(Icons.image_outlined),
@@ -146,8 +154,8 @@ class _EditorState extends RequestState<Editor> {
       if (hasImage)
         TextButton(
           onPressed: () => setState(() {
-            picked = null;
-            existing = null;
+            selectedImage = null;
+            existingPath = null;
           }),
           child: const Text('Remove attachment'),
         ),
@@ -156,7 +164,7 @@ class _EditorState extends RequestState<Editor> {
 
   @override
   Widget build(BuildContext context) {
-    final edit = widget.note ? e != null : c != null;
+    final edit = widget.note ? entry != null : course != null;
     final title = (edit ? 'Edit ' : 'Add ') + (widget.note ? 'entry' : 'course');
     return PopScope(
       canPop: !busy,

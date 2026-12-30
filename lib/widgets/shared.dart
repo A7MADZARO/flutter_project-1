@@ -10,20 +10,30 @@ const label = TextStyle(
   color: pine,
   fontWeight: FontWeight.bold,
 );
-Color colorOf(String c) =>
-    const {
-      'Indigo': Color(0xff5756A4),
-      'Orange': Color(0xffAF5429),
-      'Rose': Color(0xffAF4263),
-      'Blue': Color(0xff246797),
-    }[c] ??
-    pine;
-String message(Object e) => e is Problem ? e.message : 'Something went wrong. Try again.';
-void tell(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
-Future<T?> open<T>(BuildContext c, Widget child) =>
-    Navigator.push<T>(c, MaterialPageRoute(builder: (_) => child));
+Color colorOf(String color) {
+  if (color == 'Indigo') return const Color(0xff5756A4);
+  if (color == 'Orange') return const Color(0xffAF5429);
+  if (color == 'Rose') return const Color(0xffAF4263);
+  if (color == 'Blue') return const Color(0xff246797);
+  return pine;
+}
+
+String message(Object error) {
+  if (error is Problem) return error.message;
+  return 'Something went wrong. Try again.';
+}
+
+void tell(BuildContext context, String text) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(content: Text(text)));
+}
+
+Future<T?> open<T>(BuildContext context, Widget page) {
+  final route = MaterialPageRoute<T>(builder: (context) => page);
+  return Navigator.push(context, route);
+}
+
 Widget narrow(Widget child) => Align(
   alignment: Alignment.topCenter,
   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: child),
@@ -114,7 +124,13 @@ Widget addButton(String title, VoidCallback? onPressed) => FloatingActionButton.
 Widget editMenu(String kind, VoidCallback edit, VoidCallback remove, {bool enabled = true}) =>
     PopupMenuButton<String>(
       enabled: enabled,
-      onSelected: (action) => action == 'edit' ? edit() : remove(),
+      onSelected: (action) {
+        if (action == 'edit') {
+          edit();
+        } else {
+          remove();
+        }
+      },
       itemBuilder: (_) => [
         PopupMenuItem(value: 'edit', child: Text('Edit $kind')),
         PopupMenuItem(value: 'delete', child: Text('Delete $kind')),

@@ -25,34 +25,37 @@ class _DetailsState extends State<Details> {
 
   Widget attachment() => FutureBuilder<Uint8List>(
     future: image,
-    builder: (context, s) {
-      if (s.hasError) {
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
         return retry(
-          message(s.error!),
+          message(snapshot.error!),
           () => setState(() => image = widget.api.image(widget.entry.attachment!)),
         );
       }
-      if (!s.hasData) return const LinearProgressIndicator();
-      return Image.memory(s.data!, errorBuilder: (_, a, b) => const Text('Image unavailable.'));
+      if (!snapshot.hasData) return const LinearProgressIndicator();
+      return Image.memory(
+        snapshot.data!,
+        errorBuilder: (_, a, b) => const Text('Image unavailable.'),
+      );
     },
   );
 
   @override
   Widget build(BuildContext context) {
-    final e = widget.entry;
+    final entry = widget.entry;
     return Scaffold(
-      appBar: AppBar(title: Text(e.type)),
+      appBar: AppBar(title: Text(entry.type)),
       body: pageList([
-        Text(e.title, style: heading),
+        Text(entry.title, style: heading),
         const SizedBox(height: 10),
-        Text('Created ${day(e.createdAt)}'),
-        if (e.eventDate != null)
+        Text('Created ${day(entry.createdAt)}'),
+        if (entry.eventDate != null)
           Text(
-            'Event ${day(e.eventDate!)}',
+            'Event ${day(entry.eventDate!)}',
             style: const TextStyle(color: pine, fontWeight: FontWeight.bold),
           ),
         const Divider(height: 36),
-        SelectableText(e.content, style: const TextStyle(fontSize: 17, height: 1.6)),
+        SelectableText(entry.content, style: const TextStyle(fontSize: 17, height: 1.6)),
         const SizedBox(height: 18),
         Wrap(
           spacing: 10,
@@ -66,7 +69,7 @@ class _DetailsState extends State<Details> {
           ],
         ),
         const SizedBox(height: 14),
-        if (e.attachment != null) attachment(),
+        if (entry.attachment != null) attachment(),
       ]),
     );
   }
@@ -114,22 +117,41 @@ class _AssistantState extends RequestState<Assistant> {
       entryId: widget.entry?.id,
     );
     if (!mounted) return;
-    final entries = ask
-        ? widget.courses.where((c) => scope.isEmpty || c.id == scope).expand((c) => c.entries)
-        : [widget.entry!];
-    final byId = {for (final e in entries) e.id: e};
-    if (response.sources.any((id) => !byId.containsKey(id))) {
-      throw const Problem('Your notebook changed. Refresh it and try again.');
-    }
     if (response.answer.isEmpty || response.sources.isEmpty) {
       throw const Problem('There is not enough information in these notes.');
     }
-    sources = response.sources.map((id) => byId[id]!).toList();
+    sources = findSources(response.sources);
     result = response.answer;
   });
 
+  // A summary uses one note. A question can use notes from several courses.
+  List<Entry> findSources(List<String> sourceIds) {
+    final Map<String, Entry> notes = {};
+    final selected = widget.entry;
+    if (selected != null) {
+      notes[selected.id] = selected;
+    } else {
+      for (final course in widget.courses) {
+        if (scope.isNotEmpty && course.id != scope) continue;
+        for (final entry in course.entries) {
+          notes[entry.id] = entry;
+        }
+      }
+    }
+
+    final List<Entry> found = [];
+    for (final id in sourceIds) {
+      final entry = notes[id];
+      if (entry == null) {
+        throw const Problem('Your notebook changed. Refresh it and try again.');
+      }
+      found.add(entry);
+    }
+    return found;
+  }
+
   Future<void> replace() async {
-    final e = widget.entry!;
+    final entry = widget.entry!;
     final draft = result!;
     final accepted = await confirm(
       context,
@@ -139,8 +161,8 @@ class _AssistantState extends RequestState<Assistant> {
     );
     if (!accepted || !mounted) return;
     await run(() async {
-      await widget.api.write('notes', {'content': draft}, e.id);
-      e.content = draft;
+      await widget.api.write('notes', {'content': draft}, entry.id);
+      entry.content = draft;
       if (mounted) Navigator.pop(context);
     });
   }
@@ -179,10 +201,10 @@ class _AssistantState extends RequestState<Assistant> {
     ),
   ];
 
-  Future<void> openSource(Entry e) async {
-    final previous = e.content;
-    await open(context, Details(widget.api, e));
-    if (mounted && e.content != previous) setState(clear);
+  Future<void> openSource(Entry entry) async {
+    final previous = entry.content;
+    await open(context, Details(widget.api, entry));
+    if (mounted && entry.content != previous) setState(clear);
   }
 
   List<Widget> answer() => [
@@ -193,13 +215,13 @@ class _AssistantState extends RequestState<Assistant> {
     const SizedBox(height: 12),
     if (ask) ...[
       const Text('SOURCES', style: label),
-      for (final e in sources)
+      for (final entry in sources)
         ListTile(
           leading: const Icon(Icons.menu_book_outlined, color: pine),
-          title: Text(e.title),
-          subtitle: Text(widget.courses.firstWhere((c) => c.id == e.courseId).name),
+          title: Text(entry.title),
+          subtitle: Text(courseName(widget.courses, entry.courseId)),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => openSource(e),
+          onTap: () => openSource(entry),
         ),
     ] else ...[
       OutlinedButton(onPressed: busy ? null : replace, child: const Text('Replace original')),
@@ -212,11 +234,9 @@ class _AssistantState extends RequestState<Assistant> {
 
   @override
   Widget build(BuildContext context) {
-    final button = switch (widget.mode) {
-      'summarize' => 'Generate summary',
-      'organize' => 'Organize note',
-      _ => 'Ask Gemini',
-    };
+    String button = 'Ask Gemini';
+    if (widget.mode == 'summarize') button = 'Generate summary';
+    if (widget.mode == 'organize') button = 'Organize note';
     final info = ask
         ? 'Gemini receives your question and up to 5 relevant note excerpts.'
         : 'Gemini receives this note without images. Nothing changes until you confirm.';
