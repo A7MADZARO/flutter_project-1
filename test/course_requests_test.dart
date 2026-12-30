@@ -54,7 +54,6 @@ void main() {
   });
 
   tearDown(() async {
-    api.dispose();
     await client.dispose();
     await server.close(force: true);
   });
@@ -62,8 +61,8 @@ void main() {
   test('Only the requested course and its notes are fetched on every page', () async {
     noteCount = 251;
     final course = (await api.load(courseId: 'one')).single;
-    expect(course.entries, hasLength(251));
-    expect(course.entries.last.id, 'note-250');
+    expect(course.notes, hasLength(251));
+    expect(course.notes.last.id, 'note-250');
     final courses = requests.singleWhere((r) => r.path.endsWith('/courses'));
     expect(courses.queryParameters['id'], 'eq.one');
     final pages = requests.where((r) => r.path.endsWith('/notes'));
@@ -75,7 +74,7 @@ void main() {
 
   test('The overview still loads all courses and includes empty notebooks', () async {
     final course = (await api.load()).single;
-    expect(course.entries, isEmpty);
+    expect(course.notes, isEmpty);
     expect(requests, hasLength(2));
     for (final uri in requests) {
       expect(uri.queryParameters.containsKey('course_id'), isFalse);

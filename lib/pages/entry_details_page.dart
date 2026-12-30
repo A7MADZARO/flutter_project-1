@@ -7,7 +7,7 @@ import '../services/notebook_api.dart';
 import '../widgets/shared.dart';
 
 class Details extends StatefulWidget {
-  final Entry entry;
+  final Note entry;
   final NotebookApi api;
   const Details(this.api, this.entry, {super.key});
   @override
@@ -41,7 +41,7 @@ class _DetailsState extends State<Details> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     return Scaffold(
-      appBar: AppBar(title: Text(entry.type)),
+      appBar: AppBar(title: Text(entry.category)),
       body: pageList([
         Text(entry.title, style: heading),
         const SizedBox(height: 10),
@@ -75,7 +75,7 @@ class _DetailsState extends State<Details> {
 class Assistant extends StatefulWidget {
   final NotebookApi api;
   final List<Course> courses;
-  final Entry? entry;
+  final Note? entry;
   final String mode;
   final String? initialCourse;
   const Assistant(
@@ -90,11 +90,13 @@ class Assistant extends StatefulWidget {
   State<Assistant> createState() => _AssistantState();
 }
 
-class _AssistantState extends RequestState<Assistant> {
+class _AssistantState extends State<Assistant> {
+  bool busy = false;
+  String? error;
   String question = '';
   late String scope = widget.entry?.courseId ?? widget.initialCourse ?? '';
   String? result;
-  List<Entry> sources = [];
+  List<Note> sources = [];
   bool get ask => widget.entry == null;
 
   void clear() {
@@ -103,37 +105,47 @@ class _AssistantState extends RequestState<Assistant> {
     sources = [];
   }
 
-  Future<void> submit() => run(() async {
-    clear();
-    if (ask && question.isEmpty) throw const Problem('Enter a question first.');
-    FocusScope.of(context).unfocus();
-    final response = await widget.api.assist(
-      widget.mode,
-      question: ask ? question : null,
-      courseId: scope.isEmpty ? null : scope,
-      entryId: widget.entry?.id,
-    );
-    if (!mounted) return;
-    if (response.answer.isEmpty || response.sources.isEmpty) {
-      throw const Problem('There is not enough information in these notes.');
+  Future<void> submit() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      clear();
+    });
+    try {
+      if (ask && question.isEmpty) throw const Problem('Enter a question first.');
+      FocusScope.of(context).unfocus();
+      final response = await widget.api.assist(
+        widget.mode,
+        question: ask ? question : null,
+        courseId: scope.isEmpty ? null : scope,
+        entryId: widget.entry?.id,
+      );
+      if (!mounted) return;
+      if (response.answer.isEmpty || response.sources.isEmpty) {
+        throw const Problem('There is not enough information in these notes.');
+      }
+      sources = findSources(response.sources);
+      result = response.answer;
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    sources = findSources(response.sources);
-    result = response.answer;
-  });
+  }
 
   // A summary uses one note. A question can use notes from several courses.
-  List<Entry> findSources(List<String> sourceIds) {
+  List<Note> findSources(List<String> sourceIds) {
     final selected = widget.entry;
-    final notes = <String, Entry>{};
+    final notes = <String, Note>{};
     if (selected != null) {
       notes[selected.id] = selected;
     } else {
       for (final course in widget.courses) {
         if (scope.isNotEmpty && course.id != scope) continue;
-        notes.addAll({for (final entry in course.entries) entry.id: entry});
+        notes.addAll({for (final entry in course.notes) entry.id: entry});
       }
     }
-    final List<Entry> found = [];
+    final List<Note> found = [];
     for (final id in sourceIds) {
       final entry = notes[id];
       if (entry == null) {
@@ -154,11 +166,20 @@ class _AssistantState extends RequestState<Assistant> {
       action: 'Replace',
     );
     if (!accepted || !mounted) return;
-    await run(() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
       await widget.api.write('notes', {'content': draft}, entry.id);
       entry.content = draft;
       if (mounted) Navigator.pop(context);
-    });
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   List<Widget> questionFields() => [
@@ -195,7 +216,7 @@ class _AssistantState extends RequestState<Assistant> {
     ),
   ];
 
-  Future<void> openSource(Entry entry) async {
+  Future<void> openSource(Note entry) async {
     final previous = entry.content;
     await open(context, Details(widget.api, entry));
     if (mounted && entry.content != previous) setState(clear);

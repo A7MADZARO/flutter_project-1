@@ -10,15 +10,42 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends RequestState<LoginPage> {
+class _LoginPageState extends State<LoginPage> {
+  bool busy = false;
+  String? error;
+
   final form = GlobalKey<FormState>();
-  String email = '', password = '', name = '';
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String name = '';
   bool register = false, hidden = true;
 
-  void submit() {
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    if (busy) return;
     if (!form.currentState!.validate()) return;
     form.currentState!.save();
-    run(() => widget.api.authenticate(email, password, fullName: register ? name : null));
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.api.authenticate(
+        _emailController.text.trim(),
+        _passwordController.text,
+        fullName: register ? name : null,
+      );
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   String? checkEmail(String? text) {
@@ -34,6 +61,8 @@ class _LoginPageState extends RequestState<LoginPage> {
 
   void switchForm() {
     form.currentState?.reset();
+    _emailController.clear();
+    _passwordController.clear();
     setState(() {
       register = !register;
       error = null;
@@ -59,7 +88,7 @@ class _LoginPageState extends RequestState<LoginPage> {
           prefixIcon: Icon(Icons.alternate_email),
         ),
         validator: checkEmail,
-        onSaved: (v) => email = v!.trim(),
+        controller: _emailController,
       ),
       const SizedBox(height: 14),
       TextFormField(
@@ -75,12 +104,12 @@ class _LoginPageState extends RequestState<LoginPage> {
           ),
         ),
         validator: checkPassword,
-        onSaved: (v) => password = v!,
-        onFieldSubmitted: (_) => submit(),
+        controller: _passwordController,
+        onFieldSubmitted: (_) => _login(),
       ),
       const SizedBox(height: 20),
       if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-      FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Please wait.' : button)),
+      FilledButton(onPressed: busy ? null : _login, child: Text(busy ? 'Please wait.' : button)),
       TextButton(
         onPressed: busy ? null : switchForm,
         child: Text(register ? 'Already registered? Sign in' : 'Create an account'),
