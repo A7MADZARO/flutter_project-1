@@ -16,7 +16,9 @@ class CoursesPage extends StatefulWidget {
   State<CoursesPage> createState() => _CoursesPageState();
 }
 
-class _CoursesPageState extends RequestState<CoursesPage> {
+class _CoursesPageState extends State<CoursesPage> {
+  bool busy = false;
+  String? error;
   NotebookApi get api => widget.api;
   List<Course> courses = [];
 
@@ -26,9 +28,21 @@ class _CoursesPageState extends RequestState<CoursesPage> {
     _loadCourses();
   }
 
-  Future<void> _loadCourses() => run(() async {
-    courses = await api.load();
-  });
+  Future<void> _loadCourses() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.load();
+      if (mounted) setState(() => courses = result);
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> visit(Widget page) async {
     await open(context, page);
@@ -58,14 +72,24 @@ class _CoursesPageState extends RequestState<CoursesPage> {
     final yes = await confirm(context, 'Delete ${course.name}?', warning);
     if (!yes || !mounted) return;
     final server = api;
-    await run(() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
       await server.write('courses', null, course.id);
-      courses.remove(course);
+      if (!mounted) return;
+      setState(() => courses.remove(course));
       for (final entry in course.notes) {
         if (!mounted) return;
         await cleanup(server, entry.attachment, context);
       }
-    });
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Widget courseCard(Course course) => Card(

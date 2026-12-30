@@ -90,7 +90,9 @@ class Assistant extends StatefulWidget {
   State<Assistant> createState() => _AssistantState();
 }
 
-class _AssistantState extends RequestState<Assistant> {
+class _AssistantState extends State<Assistant> {
+  bool busy = false;
+  String? error;
   String question = '';
   late String scope = widget.entry?.courseId ?? widget.initialCourse ?? '';
   String? result;
@@ -103,23 +105,33 @@ class _AssistantState extends RequestState<Assistant> {
     sources = [];
   }
 
-  Future<void> submit() => run(() async {
-    clear();
-    if (ask && question.isEmpty) throw const Problem('Enter a question first.');
-    FocusScope.of(context).unfocus();
-    final response = await widget.api.assist(
-      widget.mode,
-      question: ask ? question : null,
-      courseId: scope.isEmpty ? null : scope,
-      entryId: widget.entry?.id,
-    );
-    if (!mounted) return;
-    if (response.answer.isEmpty || response.sources.isEmpty) {
-      throw const Problem('There is not enough information in these notes.');
+  Future<void> submit() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      clear();
+    });
+    try {
+      if (ask && question.isEmpty) throw const Problem('Enter a question first.');
+      FocusScope.of(context).unfocus();
+      final response = await widget.api.assist(
+        widget.mode,
+        question: ask ? question : null,
+        courseId: scope.isEmpty ? null : scope,
+        entryId: widget.entry?.id,
+      );
+      if (!mounted) return;
+      if (response.answer.isEmpty || response.sources.isEmpty) {
+        throw const Problem('There is not enough information in these notes.');
+      }
+      sources = findSources(response.sources);
+      result = response.answer;
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    sources = findSources(response.sources);
-    result = response.answer;
-  });
+  }
 
   // A summary uses one note. A question can use notes from several courses.
   List<Note> findSources(List<String> sourceIds) {
@@ -154,11 +166,20 @@ class _AssistantState extends RequestState<Assistant> {
       action: 'Replace',
     );
     if (!accepted || !mounted) return;
-    await run(() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
       await widget.api.write('notes', {'content': draft}, entry.id);
       entry.content = draft;
       if (mounted) Navigator.pop(context);
-    });
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   List<Widget> questionFields() => [

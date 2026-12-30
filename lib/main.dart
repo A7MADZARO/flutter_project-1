@@ -20,9 +20,10 @@ class MyApp extends StatelessWidget {
   final NotebookApi api;
   const MyApp({super.key, required this.api});
 
+  // A session can also end while the student is inside a notebook.
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: api,
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: api.authChanges,
     builder: (context, _) => MaterialApp(
       key: ValueKey(api.uid),
       title: 'My Courses Notebook',

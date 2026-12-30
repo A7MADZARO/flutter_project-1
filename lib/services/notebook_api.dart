@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -22,6 +22,56 @@ class Problem implements Exception {
   final String message;
   final int status;
   const Problem(this.message, [this.status = 0]);
+  static Problem fromError(Object e) {
+    if (e is Problem) return e;
+    if (e is sb.AuthException) {
+      final status = int.tryParse(e.statusCode ?? '') ?? 0;
+      if (status == 429) {
+        return const Problem('Too many attempts. Please wait before retrying.', 429);
+      }
+      const messages = {
+        'email_not_confirmed': 'Confirm your email before signing in.',
+        'weak_password': 'Choose a stronger password.',
+        'user_already_exists': 'This email is registered. Try signing in.',
+        'email_exists': 'This email is registered. Try signing in.',
+        'invalid_credentials': 'Check your email and password.',
+      };
+      return Problem(messages[e.code] ?? 'Authentication failed. Try again.', status);
+    }
+    if (e is sb.PostgrestException) {
+      const errors = {
+        '42501': Problem('Access denied for this account.', 403),
+        'PGRST116': Problem('Item unavailable. Refresh and try again.', 404),
+        '23503': Problem('The course no longer exists. Refresh your list.', 409),
+      };
+      return errors[e.code] ??
+          const Problem('Could not complete the request. Refresh and try again.');
+    }
+    if (e is sb.StorageException) {
+      final status = int.tryParse(e.statusCode ?? '') ?? 0;
+      return Problem(
+        status == 413 ? 'Maximum image size is 3 MB.' : 'Image request failed. Try again.',
+        status,
+      );
+    }
+    if (e is sb.FunctionException) {
+      const messages = {
+        401: 'Sign in again to use the assistant.',
+        403: 'Sign in again to use the assistant.',
+        404: 'The entry or assistant is unavailable. Refresh and try again.',
+        413: 'Choose a shorter note (up to 6,000 characters).',
+        429: 'Too many requests. Wait a moment before trying again.',
+        503: 'Assistant unavailable. Check the server configuration.',
+      };
+      final message = messages[e.status] ?? 'Could not reach the assistant. Try again later.';
+      return Problem(message, e.status);
+    }
+    if (e is TimeoutException) {
+      return const Problem('Connection timed out. Refresh before retrying.');
+    }
+    return const Problem('Something went wrong. Try again.');
+  }
+
   @override
   String toString() => message;
 }
@@ -57,22 +107,11 @@ class SessionStorage extends sb.LocalStorage {
   Future<void> removePersistedSession() => _storage.delete(key: _key);
 }
 
-class NotebookApi extends ChangeNotifier {
+class NotebookApi {
   final sb.SupabaseClient _supabase;
-  late final StreamSubscription<sb.AuthState> _authChanges;
-  NotebookApi(this._supabase) {
-    _authChanges = _supabase.auth.onAuthStateChange.listen(
-      (_) => notifyListeners(),
-      onError: (Object error) => notifyListeners(),
-    );
-  }
+  NotebookApi(this._supabase);
 
-  @override
-  void dispose() {
-    _authChanges.cancel();
-    super.dispose();
-  }
-
+  Stream<void> get authChanges => _supabase.auth.onAuthStateChange;
   String? get uid => _supabase.auth.currentUser?.id;
   String get email => _supabase.auth.currentUser?.email ?? '';
   String get name =>
@@ -80,71 +119,32 @@ class NotebookApi extends ChangeNotifier {
 
   String _requireUser() => uid ?? (throw const Problem('Sign in again.'));
 
-  Future<T> _run<T>(Future<T> Function() action) async {
-    try {
-      return await action().timeout(const Duration(seconds: 30));
-    } on sb.AuthException catch (e) {
-      final status = int.tryParse(e.statusCode ?? '') ?? 0;
-      if (status == 429) {
-        throw const Problem('Too many attempts. Please wait before retrying.', 429);
-      }
-      const messages = {
-        'email_not_confirmed': 'Confirm your email before signing in.',
-        'weak_password': 'Choose a stronger password.',
-        'user_already_exists': 'This email is registered. Try signing in.',
-        'email_exists': 'This email is registered. Try signing in.',
-        'invalid_credentials': 'Check your email and password.',
-      };
-      throw Problem(messages[e.code] ?? 'Authentication failed. Try again.', status);
-    } on sb.PostgrestException catch (e) {
-      const errors = {
-        '42501': Problem('Access denied for this account.', 403),
-        'PGRST116': Problem('Item unavailable. Refresh and try again.', 404),
-        '23503': Problem('The course no longer exists. Refresh your list.', 409),
-      };
-      throw errors[e.code] ??
-          const Problem('Could not complete the request. Refresh and try again.');
-    } on sb.StorageException catch (e) {
-      final status = int.tryParse(e.statusCode ?? '') ?? 0;
-      throw Problem(
-        status == 413 ? 'Maximum image size is 3 MB.' : 'Image request failed. Try again.',
-        status,
-      );
-    } on sb.FunctionException catch (e) {
-      const messages = {
-        401: 'Sign in again to use the assistant.',
-        403: 'Sign in again to use the assistant.',
-        404: 'The entry or assistant is unavailable. Refresh and try again.',
-        413: 'Choose a shorter note (up to 6,000 characters).',
-        429: 'Too many requests. Wait a moment before trying again.',
-        503: 'Assistant unavailable. Check the server configuration.',
-      };
-      final message = messages[e.status] ?? 'Could not reach the assistant. Try again later.';
-      throw Problem(message, e.status);
-    } on TimeoutException {
-      throw const Problem('Connection timed out. Refresh before retrying.');
-    }
-  }
+  static const _timeout = Duration(seconds: 30);
 
-  Future<void> authenticate(String email, String password, {String? fullName}) => _run(() async {
+  Future<void> authenticate(String email, String password, {String? fullName}) async {
     if (fullName == null) {
-      await _supabase.auth.signInWithPassword(email: email.trim(), password: password);
+      await _supabase.auth
+          .signInWithPassword(email: email.trim(), password: password)
+          .timeout(_timeout);
     } else {
-      final result = await _supabase.auth.signUp(
-        email: email.trim(),
-        password: password,
-        data: {'full_name': fullName.trim()},
-      );
+      final result = await _supabase.auth
+          .signUp(email: email.trim(), password: password, data: {'full_name': fullName.trim()})
+          .timeout(_timeout);
       if (result.session == null) {
         throw const Problem('Check your email to confirm registration, then sign in.');
       }
     }
-  });
+  }
 
-  Future<AiResult> assist(String action, {String? question, String? courseId, String? entryId}) =>
-      _run(() async {
-        final owner = _requireUser();
-        final response = await _supabase.functions.invoke(
+  Future<AiResult> assist(
+    String action, {
+    String? question,
+    String? courseId,
+    String? entryId,
+  }) async {
+    final owner = _requireUser();
+    final response = await _supabase.functions
+        .invoke(
           'notebook-ai',
           body: {
             'action': action,
@@ -153,13 +153,14 @@ class NotebookApi extends ChangeNotifier {
             if (entryId != null) 'entryId': entryId,
             'offsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
           },
-        );
-        if (uid != owner) throw const Problem('Account changed.');
-        final data = response.data as Json;
-        return AiResult(data['answer'] as String, List<String>.from(data['sources']));
-      });
+        )
+        .timeout(_timeout);
+    if (uid != owner) throw const Problem('Account changed.');
+    final data = response.data as Json;
+    return AiResult(data['answer'] as String, List<String>.from(data['sources']));
+  }
 
-  Future<void> logout() => _run(() => _supabase.auth.signOut(scope: sb.SignOutScope.local));
+  Future<void> logout() => _supabase.auth.signOut(scope: sb.SignOutScope.local).timeout(_timeout);
 
   Future<List<Json>> _rows(String table, String? courseId) async {
     const size = 250;
@@ -181,28 +182,38 @@ class NotebookApi extends ChangeNotifier {
     }
   }
 
-  Future<List<Course>> load({String? courseId}) => _run(() async {
-    // Start both reads together. Results stay in the same order as the requests.
-    final results = await Future.wait([_rows('courses', courseId), _rows('notes', courseId)]);
-    final courses = results[0];
-    final notes = results[1];
+  Future<List<Course>> load({String? courseId}) => _loadCourses(courseId).timeout(_timeout);
+
+  Future<List<Course>> _loadCourses(String? courseId) async {
+    final owner = _requireUser();
+    final courses = await _rows('courses', courseId);
     if (courseId != null && courses.isEmpty) {
       throw const Problem('The course no longer exists. Refresh your list.', 404);
     }
+    if (uid != owner) throw const Problem('Account changed.');
+    final notes = await _rows('notes', courseId);
+    if (uid != owner) throw const Problem('Account changed.');
     return buildNotebooks(courses, notes);
-  });
+  }
 
-  Future<Json> write(String table, Json? values, [String? id]) => _run<Json>(() async {
+  Future<Json> write(String table, Json? values, [String? id]) async {
     _requireUser();
     if (table != 'courses' && table != 'notes') throw const Problem('Invalid table.');
     final query = _supabase.from(table);
-    if (id == null) {
-      if (values == null) throw const Problem('Missing row id.');
-      return await query.insert(values).select().single();
+    try {
+      if (id == null) {
+        if (values == null) throw const Problem('Missing row id.');
+        return await query.insert(values).select().single().timeout(_timeout);
+      }
+      if (values == null) {
+        return await query.delete().eq('id', id).select().single().timeout(_timeout);
+      }
+      return await query.update(values).eq('id', id).select().single().timeout(_timeout);
+    } catch (e) {
+      // Image cleanup needs the status of a rejected write.
+      throw Problem.fromError(e);
     }
-    final change = values == null ? query.delete() : query.update(values);
-    return await change.eq('id', id).select().single();
-  });
+  }
 
   String _path(String path) {
     final owner = uid;
@@ -215,10 +226,11 @@ class NotebookApi extends ChangeNotifier {
     return path;
   }
 
-  Future<Uint8List> image(String path) =>
-      _run(() => _supabase.storage.from(bucket).download(_path(path)));
+  Future<Uint8List> image(String path) async {
+    return await _supabase.storage.from(bucket).download(_path(path)).timeout(_timeout);
+  }
 
-  Future<String> upload(Uint8List bytes) => _run(() async {
+  Future<String> upload(Uint8List bytes) async {
     final type = imageType(bytes);
     final random = Random.secure();
     const hex = '0123456789abcdef';
@@ -229,13 +241,14 @@ class NotebookApi extends ChangeNotifier {
     final path = _path('$uid/$file.$type');
     await _supabase.storage
         .from(bucket)
-        .uploadBinary(path, bytes, fileOptions: sb.FileOptions(contentType: 'image/$type'));
+        .uploadBinary(path, bytes, fileOptions: sb.FileOptions(contentType: 'image/$type'))
+        .timeout(_timeout);
     return path;
-  });
+  }
 
-  Future<void> removeImage(String path) => _run(() async {
-    await _supabase.storage.from(bucket).remove([_path(path)]);
-  });
+  Future<void> removeImage(String path) async {
+    await _supabase.storage.from(bucket).remove([_path(path)]).timeout(_timeout);
+  }
 }
 
 String imageType(Uint8List data) {

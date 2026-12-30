@@ -14,16 +14,24 @@ class AddCoursePage extends StatefulWidget {
   State<AddCoursePage> createState() => _AddCoursePageState();
 }
 
-class _AddCoursePageState extends RequestState<AddCoursePage> {
+class _AddCoursePageState extends State<AddCoursePage> {
+  bool busy = false;
+  String? error;
+
   final _formKey = GlobalKey<FormState>();
   String _name = '', _code = '', _instructor = '', _description = '';
   late String _color = widget.course?.color ?? 'Teal';
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (busy) return;
     final form = _formKey.currentState!;
     if (!form.validate()) return;
     form.save();
-    run(() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
       final saved = await widget.api.write('courses', {
         'name': _name,
         'code': _code,
@@ -32,7 +40,11 @@ class _AddCoursePageState extends RequestState<AddCoursePage> {
         'color': _color,
       }, widget.course?.id);
       if (mounted) Navigator.pop(context, Course.fromJson(saved));
-    });
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override

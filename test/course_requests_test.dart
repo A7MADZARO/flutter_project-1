@@ -54,7 +54,6 @@ void main() {
   });
 
   tearDown(() async {
-    api.dispose();
     await client.dispose();
     await server.close(force: true);
   });

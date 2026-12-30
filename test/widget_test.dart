@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -22,8 +23,15 @@ Json note(String date) => {
   'event_date': date,
 };
 
-class TestApi extends ChangeNotifier implements NotebookApi {
-  TestApi({this.uid});
+class TestApi implements NotebookApi {
+  final _changes = StreamController<void>.broadcast();
+  TestApi({this.uid}) {
+    addTearDown(_changes.close);
+  }
+
+  @override
+  Stream<void> get authChanges => _changes.stream;
+
   @override
   String? uid;
   @override
@@ -57,13 +65,13 @@ class TestApi extends ChangeNotifier implements NotebookApi {
     this.email = email;
     name = fullName ?? 'Student';
     uid = 'test';
-    notifyListeners();
+    _changes.add(null);
   }
 
   @override
   Future<void> logout() async {
     uid = null;
-    notifyListeners();
+    _changes.add(null);
   }
 
   @override
@@ -193,7 +201,6 @@ void main() {
           throwsA(isA<Problem>()),
         );
       } finally {
-        api.dispose();
         await client.dispose();
       }
     },

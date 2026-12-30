@@ -14,14 +14,28 @@ class CourseDetailsPage extends StatefulWidget {
   State<CourseDetailsPage> createState() => _CourseDetailsPageState();
 }
 
-class _CourseDetailsPageState extends RequestState<CourseDetailsPage> {
+class _CourseDetailsPageState extends State<CourseDetailsPage> {
+  bool busy = false;
+  String? error;
   late Course course = widget.course;
   String search = '', filter = 'All';
   bool bookmarked = false;
 
-  Future<void> refresh() => run(() async {
-    course = (await widget.api.load(courseId: course.id)).single;
-  });
+  Future<void> refresh() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await widget.api.load(courseId: course.id);
+      if (mounted) setState(() => course = result.single);
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _editNote([Note? note]) async {
     final saved = await Navigator.push<Note>(
@@ -44,18 +58,42 @@ class _CourseDetailsPageState extends RequestState<CourseDetailsPage> {
     final api = widget.api;
     final confirmed = await confirm(context, 'Delete entry?', entry.title);
     if (!confirmed || !mounted) return;
-    await run(() async {
-      await api.write('notes', null, entry.id);
-      course.notes.remove(entry);
-      if (mounted) await cleanup(api, entry.attachment, context);
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
     });
+    try {
+      await api.write('notes', null, entry.id);
+      if (!mounted) return;
+      setState(() => course.notes.remove(entry));
+      await cleanup(api, entry.attachment, context);
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
-  Future<void> mark(Note entry) => run(() async {
-    final updated = await widget.api.write('notes', {'is_bookmarked': !entry.bookmarked}, entry.id);
-    final index = course.notes.indexOf(entry);
-    course.notes[index] = Note.fromJson(updated);
-  });
+  Future<void> mark(Note entry) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final updated = await widget.api.write('notes', {
+        'is_bookmarked': !entry.bookmarked,
+      }, entry.id);
+      if (!mounted) return;
+      final index = course.notes.indexOf(entry);
+      setState(() => course.notes[index] = Note.fromJson(updated));
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> visit(Widget page) async {
     await open(context, page);

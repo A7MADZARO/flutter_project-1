@@ -18,7 +18,10 @@ class AddNotePage extends StatefulWidget {
   State<AddNotePage> createState() => _AddNotePageState();
 }
 
-class _AddNotePageState extends RequestState<AddNotePage> {
+class _AddNotePageState extends State<AddNotePage> {
+  bool busy = false;
+  String? error;
+
   final _formKey = GlobalKey<FormState>();
   String _title = '', _content = '';
   late final Note? entry = widget.note;
@@ -28,21 +31,33 @@ class _AddNotePageState extends RequestState<AddNotePage> {
   late String? existingPath = entry?.attachment;
   Uint8List? selectedImage;
 
-  Future<void> choose() => run(() async {
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1920,
-      maxHeight: 1920,
-      imageQuality: 85,
-    );
-    if (file == null) return;
-    if (await file.length() > 3145728) throw const Problem('Maximum image size is 3 MB.');
-    final data = await file.readAsBytes();
-    imageType(data);
-    selectedImage = data;
-  });
+  Future<void> choose() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      if (await file.length() > 3145728) throw const Problem('Maximum image size is 3 MB.');
+      final data = await file.readAsBytes();
+      imageType(data);
+      selectedImage = data;
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (busy) return;
     final form = _formKey.currentState!;
     if (!form.validate()) return;
     if (category == 'Important date' && event == null) {
@@ -50,7 +65,17 @@ class _AddNotePageState extends RequestState<AddNotePage> {
       return;
     }
     form.save();
-    run(saveNote);
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await saveNote();
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> saveNote() async {

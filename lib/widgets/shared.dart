@@ -20,8 +20,7 @@ Color colorOf(String color) {
   return pine;
 }
 
-String message(Object error) =>
-    error is Problem ? error.message : 'Something went wrong. Try again.';
+String message(Object error) => Problem.fromError(error).message;
 
 void tell(BuildContext context, String text) {
   final messenger = ScaffoldMessenger.of(context);
@@ -164,27 +163,6 @@ Widget empty(String text) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 42),
   child: Text(text, textAlign: TextAlign.center),
 );
-
-// Screens use the same loading and error handling for backend requests.
-abstract class RequestState<T extends StatefulWidget> extends State<T> {
-  bool busy = false;
-  String? error;
-
-  Future<void> run(Future<void> Function() request) async {
-    if (busy || !mounted) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await request();
-    } catch (e) {
-      error = message(e);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-}
 
 Future<void> cleanup(NotebookApi api, String? path, BuildContext context) async {
   if (path == null) return;

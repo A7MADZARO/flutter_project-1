@@ -10,7 +10,10 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends RequestState<LoginPage> {
+class _LoginPageState extends State<LoginPage> {
+  bool busy = false;
+  String? error;
+
   final form = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -24,16 +27,25 @@ class _LoginPageState extends RequestState<LoginPage> {
     super.dispose();
   }
 
-  void submit() {
+  Future<void> _login() async {
+    if (busy) return;
     if (!form.currentState!.validate()) return;
     form.currentState!.save();
-    run(
-      () => widget.api.authenticate(
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.api.authenticate(
         _emailController.text.trim(),
         _passwordController.text,
         fullName: register ? name : null,
-      ),
-    );
+      );
+    } catch (e) {
+      error = message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   String? checkEmail(String? text) {
@@ -93,11 +105,11 @@ class _LoginPageState extends RequestState<LoginPage> {
         ),
         validator: checkPassword,
         controller: _passwordController,
-        onFieldSubmitted: (_) => submit(),
+        onFieldSubmitted: (_) => _login(),
       ),
       const SizedBox(height: 20),
       if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-      FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Please wait.' : button)),
+      FilledButton(onPressed: busy ? null : _login, child: Text(busy ? 'Please wait.' : button)),
       TextButton(
         onPressed: busy ? null : switchForm,
         child: Text(register ? 'Already registered? Sign in' : 'Create an account'),
