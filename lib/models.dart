@@ -2,19 +2,32 @@ typedef Json = Map<String, dynamic>;
 
 String day(DateTime d) => d.toIso8601String().split('T').first;
 
+String courseName(List<Course> courses, String courseId) {
+  for (final course in courses) {
+    if (course.id == courseId) return course.name;
+  }
+  return '';
+}
+
 List<Entry> timeline(List<Course> courses) {
-  final dated = [
-    for (final course in courses)
-      for (final entry in course.entries)
-        if (entry.eventDate != null) entry,
-  ];
+  final List<Entry> dated = [];
+  for (final course in courses) {
+    for (final entry in course.entries) {
+      if (entry.eventDate != null) dated.add(entry);
+    }
+  }
   dated.sort((a, b) => a.eventDate!.compareTo(b.eventDate!));
   return dated;
 }
 
 /// Keep the server's display order, including courses without notes.
 List<Course> buildNotebooks(List<Json> courseRows, List<Json> noteRows) {
-  final byId = {for (final row in courseRows) row['id']: Course.fromJson(row)};
+  final Map<String, Course> byId = {};
+  for (final row in courseRows) {
+    final course = Course.fromJson(row);
+    byId[course.id] = course;
+  }
+
   for (final row in noteRows) {
     final course = byId[row['course_id']];
     // A course can disappear between the two independent reads.
@@ -28,13 +41,13 @@ const colors = ['Teal', 'Indigo', 'Orange', 'Rose', 'Blue'];
 class Course {
   final String id, name, code, instructor, description, color;
   final List<Entry> entries = [];
-  Course.fromJson(Json j)
-    : id = j['id'],
-      name = j['name'],
-      code = j['code'],
-      instructor = j['instructor'] ?? '',
-      description = j['description'] ?? '',
-      color = j['color'] ?? 'Teal';
+  Course.fromJson(Json row)
+    : id = row['id'],
+      name = row['name'],
+      code = row['code'],
+      instructor = row['instructor'] ?? '',
+      description = row['description'] ?? '',
+      color = row['color'] ?? 'Teal';
 }
 
 const types = ['Lecture note', 'Important date', 'Announcement', 'Resource', 'General note'];
@@ -52,16 +65,17 @@ class Entry {
   final DateTime createdAt;
   final DateTime? eventDate;
   final bool bookmarked;
-  Entry.fromJson(Json j)
-    : id = j['id'],
-      courseId = j['course_id'],
-      title = j['title'],
-      content = j['content'],
-      type = j['category'],
-      attachment = j['attachment_path'],
-      bookmarked = j['is_bookmarked'] ?? false,
-      createdAt = DateTime.parse(j['created_at']).toLocal(),
-      eventDate = DateTime.tryParse(j['event_date'] ?? '');
+  Entry.fromJson(Json row)
+    : id = row['id'],
+      courseId = row['course_id'],
+      title = row['title'],
+      content = row['content'],
+      type = row['category'],
+      attachment = row['attachment_path'],
+      bookmarked = row['is_bookmarked'] ?? false,
+      createdAt = DateTime.parse(row['created_at']).toLocal(),
+      eventDate = DateTime.tryParse(row['event_date'] ?? '');
+
   bool matches(String search, String filter, bool onlyBookmarks) {
     if (onlyBookmarks && !bookmarked) return false;
     if (filter != 'All' && filter != type) return false;

@@ -88,21 +88,23 @@ class NotebookApi extends ChangeNotifier {
       if (status == 429) {
         throw const Problem('Too many attempts. Please wait before retrying.', 429);
       }
-      final text = switch (e.code) {
-        'email_not_confirmed' => 'Confirm your email before signing in.',
-        'weak_password' => 'Choose a stronger password.',
-        'user_already_exists' || 'email_exists' => 'This email is registered. Try signing in.',
-        'invalid_credentials' => 'Check your email and password.',
-        _ => 'Authentication failed. Try again.',
+      const messages = {
+        'email_not_confirmed': 'Confirm your email before signing in.',
+        'weak_password': 'Choose a stronger password.',
+        'user_already_exists': 'This email is registered. Try signing in.',
+        'email_exists': 'This email is registered. Try signing in.',
+        'invalid_credentials': 'Check your email and password.',
       };
-      throw Problem(text, status);
+      throw Problem(messages[e.code] ?? 'Authentication failed. Try again.', status);
     } on sb.PostgrestException catch (e) {
-      throw switch (e.code) {
-        '42501' => const Problem('Access denied for this account.', 403),
-        'PGRST116' => const Problem('Item unavailable. Refresh and try again.', 404),
-        '23503' => const Problem('The course no longer exists. Refresh your list.', 409),
-        _ => const Problem('Could not complete the request. Refresh and try again.'),
-      };
+      if (e.code == '42501') throw const Problem('Access denied for this account.', 403);
+      if (e.code == 'PGRST116') {
+        throw const Problem('Item unavailable. Refresh and try again.', 404);
+      }
+      if (e.code == '23503') {
+        throw const Problem('The course no longer exists. Refresh your list.', 409);
+      }
+      throw const Problem('Could not complete the request. Refresh and try again.');
     } on sb.StorageException catch (e) {
       final status = int.tryParse(e.statusCode ?? '') ?? 0;
       throw Problem(
@@ -110,14 +112,18 @@ class NotebookApi extends ChangeNotifier {
         status,
       );
     } on sb.FunctionException catch (e) {
-      throw Problem(switch (e.status) {
-        401 || 403 => 'Sign in again to use the assistant.',
-        404 => 'The entry or assistant is unavailable. Refresh and try again.',
-        413 => 'Choose a shorter note (up to 6,000 characters).',
-        429 => 'Too many requests. Wait a moment before trying again.',
-        503 => 'Assistant unavailable. Check the server configuration.',
-        _ => 'Could not reach the assistant. Try again later.',
-      }, e.status);
+      const messages = {
+        401: 'Sign in again to use the assistant.',
+        403: 'Sign in again to use the assistant.',
+        404: 'The entry or assistant is unavailable. Refresh and try again.',
+        413: 'Choose a shorter note (up to 6,000 characters).',
+        429: 'Too many requests. Wait a moment before trying again.',
+        503: 'Assistant unavailable. Check the server configuration.',
+      };
+      throw Problem(
+        messages[e.status] ?? 'Could not reach the assistant. Try again later.',
+        e.status,
+      );
     } on TimeoutException {
       throw const Problem('Connection timed out. Refresh before retrying.');
     }
@@ -181,10 +187,10 @@ class NotebookApi extends ChangeNotifier {
   }
 
   Future<List<Course>> load({String? courseId}) => _run(() async {
-    final [courses, notes] = await Future.wait([
-      _rows('courses', courseId),
-      _rows('notes', courseId),
-    ]);
+    // Start both reads together. Results stay in the same order as the requests.
+    final results = await Future.wait([_rows('courses', courseId), _rows('notes', courseId)]);
+    final courses = results[0];
+    final notes = results[1];
     if (courseId != null && courses.isEmpty) {
       throw const Problem('The course no longer exists. Refresh your list.', 404);
     }
@@ -224,10 +230,11 @@ class NotebookApi extends ChangeNotifier {
   Future<String> upload(Uint8List bytes) => _run(() async {
     final type = imageType(bytes);
     final random = Random.secure();
-    final file = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
+    const hex = '0123456789abcdef';
+    String file = '';
+    for (int i = 0; i < 32; i++) {
+      file += hex[random.nextInt(16)];
+    }
     final path = _path('$uid/$file.$type');
     await _supabase.storage
         .from(bucket)

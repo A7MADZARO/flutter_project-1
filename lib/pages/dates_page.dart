@@ -16,15 +16,13 @@ class DatesPage extends StatelessWidget {
       appBar: AppBar(title: const Text('Important dates')),
       body: pageList([
         if (dates.isEmpty) empty('Choose a date on an entry to see it here.'),
-        for (final e in dates)
+        for (final entry in dates)
           Card(
             child: ListTile(
               leading: const Icon(Icons.event, color: pine),
-              title: Text(e.title),
-              subtitle: Text(
-                '${day(e.eventDate!)}  ·  ${courses.firstWhere((c) => c.id == e.courseId).name}',
-              ),
-              onTap: () => open(context, Details(api, e)),
+              title: Text(entry.title),
+              subtitle: Text('${day(entry.eventDate!)}  ·  ${courseName(courses, entry.courseId)}'),
+              onTap: () => open(context, Details(api, entry)),
             ),
           ),
       ]),
