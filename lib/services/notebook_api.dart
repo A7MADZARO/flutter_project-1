@@ -178,12 +178,8 @@ class NotebookApi extends ChangeNotifier {
   }
 
   Future<List<Course>> load() => _run(() async {
-    final data = await Future.wait([_rows('courses'), _rows('notes')]);
-    final courses = {for (final row in data.first) row['id']: Course.fromJson(row)};
-    for (final row in data.last) {
-      courses[row['course_id']]?.entries.add(Entry.fromJson(row));
-    }
-    return courses.values.toList();
+    final [courses, notes] = await Future.wait([_rows('courses'), _rows('notes')]);
+    return buildNotebooks(courses, notes);
   });
 
   Future<Json> write(String table, Json? values, [String? id]) => _run<Json>(() async {
