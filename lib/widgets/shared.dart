@@ -32,12 +32,29 @@ void tell(BuildContext context, String text) {
 Future<T?> open<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
 
-Widget pageList(List<Widget> children) => Align(
+Widget pageList(List<Widget> children) =>
+    narrow(ListView(padding: const EdgeInsets.all(20), children: children));
+
+Widget notebookList({
+  required List<Widget> header,
+  required int itemCount,
+  required IndexedWidgetBuilder itemBuilder,
+}) {
+  return narrow(
+    ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+      itemCount: header.length + itemCount,
+      itemBuilder: (context, index) {
+        if (index < header.length) return header[index];
+        return itemBuilder(context, index - header.length);
+      },
+    ),
+  );
+}
+
+Widget narrow(Widget child) => Align(
   alignment: Alignment.topCenter,
-  child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 760),
-    child: ListView(padding: const EdgeInsets.all(20), children: children),
-  ),
+  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: child),
 );
 
 Widget field(

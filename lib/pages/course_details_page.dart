@@ -3,18 +3,18 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/notebook_api.dart';
 import '../widgets/shared.dart';
-import 'editor_page.dart';
+import 'add_note_page.dart';
 import 'entry_details_page.dart';
 
-class NotebookPage extends StatefulWidget {
+class CourseDetailsPage extends StatefulWidget {
   final NotebookApi api;
   final Course course;
-  const NotebookPage(this.api, this.course, {super.key});
+  const CourseDetailsPage({super.key, required this.api, required this.course});
   @override
-  State<NotebookPage> createState() => _NotebookPageState();
+  State<CourseDetailsPage> createState() => _CourseDetailsPageState();
 }
 
-class _NotebookPageState extends RequestState<NotebookPage> {
+class _CourseDetailsPageState extends RequestState<CourseDetailsPage> {
   late Course course = widget.course;
   String search = '', filter = 'All';
   bool bookmarked = false;
@@ -23,27 +23,38 @@ class _NotebookPageState extends RequestState<NotebookPage> {
     course = (await widget.api.load(courseId: course.id)).single;
   });
 
-  Future<void> edit([Entry? entry]) async {
-    final editor = Editor.note(widget.api, course, entry);
-    final saved = await open<bool>(context, editor);
-    if (mounted && saved == true) await refresh();
+  Future<void> _editNote([Note? note]) async {
+    final saved = await Navigator.push<Note>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddNotePage(api: widget.api, course: course, note: note),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (note == null) {
+        course.notes.insert(0, saved);
+      } else {
+        course.notes[course.notes.indexOf(note)] = saved;
+      }
+    });
   }
 
-  Future<void> remove(Entry entry) async {
+  Future<void> remove(Note entry) async {
     final api = widget.api;
     final confirmed = await confirm(context, 'Delete entry?', entry.title);
     if (!confirmed || !mounted) return;
     await run(() async {
       await api.write('notes', null, entry.id);
-      course.entries.remove(entry);
+      course.notes.remove(entry);
       if (mounted) await cleanup(api, entry.attachment, context);
     });
   }
 
-  Future<void> mark(Entry entry) => run(() async {
+  Future<void> mark(Note entry) => run(() async {
     final updated = await widget.api.write('notes', {'is_bookmarked': !entry.bookmarked}, entry.id);
-    final index = course.entries.indexOf(entry);
-    course.entries[index] = Entry.fromJson(updated);
+    final index = course.notes.indexOf(entry);
+    course.notes[index] = Note.fromJson(updated);
   });
 
   Future<void> visit(Widget page) async {
@@ -52,7 +63,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
   }
 
   Widget filters() {
-    final categories = {'All', ...types, for (final entry in course.entries) entry.type, filter};
+    final categories = {'All', ...types, for (final entry in course.notes) entry.category, filter};
     final options = {for (final type in categories) type: type == 'All' ? 'All types' : type};
     return Row(
       children: [
@@ -74,7 +85,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
     );
   }
 
-  Widget entryCard(Entry entry) {
+  Widget entryCard(Note entry) {
     final date = entry.eventDate == null
         ? 'Created ${day(entry.createdAt)}'
         : 'Event ${day(entry.eventDate!)}';
@@ -86,7 +97,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(entry.content, maxLines: 3, overflow: TextOverflow.ellipsis),
-            Text('${entry.type} · $date', style: const TextStyle(fontSize: 12, color: pine)),
+            Text('${entry.category} · $date', style: const TextStyle(fontSize: 12, color: pine)),
           ],
         ),
         trailing: Row(
@@ -98,7 +109,7 @@ class _NotebookPageState extends RequestState<NotebookPage> {
               entry.bookmarked ? Icons.bookmark : Icons.bookmark_border,
               busy ? null : () => mark(entry),
             ),
-            editMenu('entry', () => edit(entry), () => remove(entry), enabled: !busy),
+            editMenu('entry', () => _editNote(entry), () => remove(entry), enabled: !busy),
           ],
         ),
       ),
@@ -107,10 +118,12 @@ class _NotebookPageState extends RequestState<NotebookPage> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = course.entries.where((entry) => entry.matches(search, filter, bookmarked));
+    final visible = course.notes
+        .where((entry) => entry.matches(search, filter, bookmarked))
+        .toList();
     final info = [course.code, course.instructor];
     final subtitle = info.where((text) => text.isNotEmpty).join('   /   ');
-    final emptyText = course.entries.isEmpty
+    final emptyText = course.notes.isEmpty
         ? 'Add your first entry.'
         : 'No entries match your filters.';
     return Scaffold(
@@ -125,26 +138,28 @@ class _NotebookPageState extends RequestState<NotebookPage> {
           actionIcon('Refresh', Icons.refresh, refresh),
         ],
       ),
-      floatingActionButton: addButton('New entry', busy ? null : edit),
-      body: pageList([
-        Text(subtitle, style: label.copyWith(color: colorOf(course.color))),
-        if (course.description.isNotEmpty) Text(course.description),
-        const SizedBox(height: 18),
-        TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Search title or content',
+      floatingActionButton: addButton('New entry', busy ? null : _editNote),
+      body: notebookList(
+        header: [
+          Text(subtitle, style: label.copyWith(color: colorOf(course.color))),
+          if (course.description.isNotEmpty) Text(course.description),
+          const SizedBox(height: 18),
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search title or content',
+            ),
+            onChanged: (v) => setState(() => search = v),
           ),
-          onChanged: (v) => setState(() => search = v),
-        ),
-        filters(),
-        const SizedBox(height: 12),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) retry(error!, refresh),
-        if (visible.isEmpty) empty(emptyText),
-        for (final entry in visible) entryCard(entry),
-        const SizedBox(height: 80),
-      ]),
+          filters(),
+          const SizedBox(height: 12),
+          if (busy) const LinearProgressIndicator(),
+          if (error != null) retry(error!, refresh),
+          if (visible.isEmpty) empty(emptyText),
+        ],
+        itemCount: visible.length,
+        itemBuilder: (context, index) => entryCard(visible[index]),
+      ),
     );
   }
 }

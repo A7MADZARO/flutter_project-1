@@ -1,29 +1,28 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter/material.dart';
 
+import '../forms.dart';
 import '../models.dart';
 import '../services/notebook_api.dart';
 import '../widgets/shared.dart';
 
-class Editor extends StatefulWidget {
+class AddNotePage extends StatefulWidget {
   final NotebookApi api;
-  final Course? course;
-  final Entry? entry;
-  final bool note;
-  const Editor.course(this.api, this.course, {super.key}) : entry = null, note = false;
-  const Editor.note(this.api, this.course, this.entry, {super.key}) : note = true;
+  final Course course;
+  final Note? note;
+  const AddNotePage({super.key, required this.api, required this.course, this.note});
+
   @override
-  State<Editor> createState() => _EditorState();
+  State<AddNotePage> createState() => _AddNotePageState();
 }
 
-class _EditorState extends RequestState<Editor> {
-  final form = GlobalKey<FormState>();
-  final Json values = {};
-  late final Entry? entry = widget.entry;
-  late final Course? course = widget.course;
-  late String color = course?.color ?? 'Teal', category = entry?.type ?? types.first;
+class _AddNotePageState extends RequestState<AddNotePage> {
+  final _formKey = GlobalKey<FormState>();
+  String _title = '', _content = '';
+  late final Note? entry = widget.note;
+  late String category = entry?.category ?? types.first;
   late bool bookmarked = entry?.bookmarked ?? false;
   late DateTime? event = entry?.eventDate;
   late String? existingPath = entry?.attachment;
@@ -43,37 +42,33 @@ class _EditorState extends RequestState<Editor> {
     selectedImage = data;
   });
 
-  void save() {
-    if (!form.currentState!.validate()) return;
-    if (widget.note && category == 'Important date' && event == null) {
+  void _submit() {
+    final form = _formKey.currentState!;
+    if (!form.validate()) return;
+    if (category == 'Important date' && event == null) {
       tell(context, 'Choose an event date.');
       return;
     }
-    form.currentState!.save();
-    run(() async {
-      if (widget.note) {
-        await saveNote();
-      } else {
-        values['color'] = color;
-        await widget.api.write('courses', values, course?.id);
-      }
-      if (mounted) Navigator.pop(context, true);
-    });
+    form.save();
+    run(saveNote);
   }
 
   Future<void> saveNote() async {
     final api = widget.api;
     final uploaded = selectedImage == null ? null : await api.upload(selectedImage!);
     final path = uploaded ?? existingPath;
-    values.addAll({
-      'course_id': course!.id,
+    final values = {
+      'title': _title,
+      'content': _content,
+      'course_id': widget.course.id,
       'is_bookmarked': bookmarked,
       'category': category,
       'event_date': event == null ? null : day(event!),
       'attachment_path': path,
-    });
+    };
+    final Json saved;
     try {
-      await api.write('notes', values, entry?.id);
+      saved = await api.write('notes', values, entry?.id);
     } on Problem catch (err) {
       // A timeout can occur after saving. Only undo a rejected upload.
       if (uploaded != null && err.status >= 400 && err.status < 500) {
@@ -85,6 +80,7 @@ class _EditorState extends RequestState<Editor> {
     }
     final old = entry?.attachment;
     if (mounted && old != path) await cleanup(api, old, context);
+    if (mounted) Navigator.pop(context, Note.fromJson(saved));
   }
 
   Future<void> pickDate() async {
@@ -97,28 +93,14 @@ class _EditorState extends RequestState<Editor> {
     if (value != null && mounted) setState(() => event = value);
   }
 
-  List<Widget> courseFields() => [
-    field('Course name', course?.name ?? '', (v) => values['name'] = v),
-    field('Course code', course?.code ?? '', (v) => values['code'] = v),
-    field('Instructor', course?.instructor ?? '', (v) => values['instructor'] = v, optional: true),
-    field(
-      'Description',
-      course?.description ?? '',
-      (v) => values['description'] = v,
-      lines: 3,
-      optional: true,
-    ),
-    choices('Cover color', color, colors, (v) => color = v),
-  ];
-
   List<Widget> entryFields() {
     final hasImage = existingPath != null || selectedImage != null;
     return [
-      Text(course!.name, style: label),
+      Text(widget.course.name, style: label),
       const SizedBox(height: 14),
-      field('Title', entry?.title ?? '', (v) => values['title'] = v),
+      field('Title', entry?.title ?? '', (v) => _title = v),
       choices('Entry type', category, types, (v) => category = v),
-      field('Content', entry?.content ?? '', (v) => values['content'] = v, lines: 5),
+      field('Content', entry?.content ?? '', (v) => _content = v, lines: 5),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.calendar_today_outlined),
@@ -152,27 +134,12 @@ class _EditorState extends RequestState<Editor> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final edit = widget.note ? entry != null : course != null;
-    final title = (edit ? 'Edit ' : 'Add ') + (widget.note ? 'entry' : 'course');
-    return PopScope(
-      canPop: !busy,
-      child: Scaffold(
-        appBar: AppBar(title: Text(title)),
-        body: AbsorbPointer(
-          absorbing: busy,
-          child: Form(
-            key: form,
-            child: pageList([
-              if (widget.note) ...entryFields() else ...courseFields(),
-              if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-              const SizedBox(height: 18),
-              FilledButton(onPressed: busy ? null : save, child: Text(busy ? 'Saving.' : 'Save')),
-              const SizedBox(height: 32),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => editorForm(
+    title: entry == null ? 'Add entry' : 'Edit entry',
+    formKey: _formKey,
+    busy: busy,
+    error: error,
+    onSave: _submit,
+    fields: entryFields(),
+  );
 }

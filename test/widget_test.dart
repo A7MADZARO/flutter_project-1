@@ -70,7 +70,7 @@ class TestApi extends ChangeNotifier implements NotebookApi {
   Future<List<Course>> load({String? courseId}) async {
     loads.add(courseId);
     final item = Course.fromJson(course);
-    item.entries.add(Entry.fromJson(note('2027-01-05')));
+    item.notes.add(Note.fromJson(note('2027-01-05')));
     return [item];
   }
 
@@ -78,7 +78,12 @@ class TestApi extends ChangeNotifier implements NotebookApi {
 
   @override
   Future<Json> write(String table, Json? values, [String? id]) async {
-    final row = {'id': id ?? 'new', ...?values};
+    if (fail) throw const Problem('Save failed.');
+    final row = {
+      'id': id ?? 'new',
+      if (table == 'notes') 'created_at': '2026-01-02T00:00:00Z',
+      ...?values,
+    };
     writes.add(row);
     return row;
   }
@@ -141,7 +146,7 @@ void main() {
   });
   testWidgets('Draft changes require explicit approval', (t) async {
     final api = TestApi(uid: 'test');
-    final entry = (await api.load()).first.entries.first;
+    final entry = (await api.load()).first.notes.first;
     await t.pumpWidget(MaterialApp(home: Details(api, entry)));
     await t.tap(find.text('Summarize'));
     await t.pumpAndSettle();
@@ -196,13 +201,13 @@ void main() {
 
   test('Search, filter, bookmarks and timeline', () {
     final c = Course.fromJson(course);
-    c.entries.addAll([
-      Entry.fromJson(note('2027-03-03')),
-      Entry.fromJson(note('2027-01-05')),
+    c.notes.addAll([
+      Note.fromJson(note('2027-03-03')),
+      Note.fromJson(note('2027-01-05')),
     ]);
-    expect(c.entries.first.matches('arab', 'All', true), true);
-    expect(c.entries.first.matches('ملاحظات', 'Lecture note', false), true);
-    expect(c.entries.first.matches('', 'Resource', true), false);
+    expect(c.notes.first.matches('arab', 'All', true), true);
+    expect(c.notes.first.matches('ملاحظات', 'Lecture note', false), true);
+    expect(c.notes.first.matches('', 'Resource', true), false);
     expect(day(timeline([c]).first.eventDate!), '2027-01-05');
   });
   testWidgets('Form validation, sign in, open notebook and sign out', (
@@ -238,6 +243,66 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
   });
+  testWidgets(
+    'Retry a failed save and show the returned note without reloading',
+    (t) async {
+      final api = TestApi(uid: 'student');
+      await t.pumpWidget(MyApp(api: api));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Computer Science'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('New entry'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('Title')), 'New lecture');
+      await t.enterText(find.byKey(const ValueKey('Content')), 'Navigation');
+      await t.scrollUntilVisible(
+        find.text('Save'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      api.fail = true;
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.text('Save failed.'), findsOneWidget);
+      expect(api.writes, isEmpty);
+      api.fail = false;
+      await t.ensureVisible(find.text('Save'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.text('New lecture'), findsOneWidget);
+      expect(api.writes.single['course_id'], 'one');
+      expect(api.loads, [null]);
+    },
+  );
+
+  testWidgets('Editing a course preserves its notes and replaces its card', (
+    t,
+  ) async {
+    final api = TestApi(uid: 'student');
+    await t.pumpWidget(MyApp(api: api));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(PopupMenuButton<String>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Edit course'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('Course name')), 'Mobile');
+    await t.scrollUntilVisible(
+      find.text('Save'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(api.writes.single['id'], 'one');
+    expect(find.text('Computer Science'), findsNothing);
+    await t.tap(find.text('Mobile'));
+    await t.pumpAndSettle();
+    expect(find.text('Arabic'), findsOneWidget);
+  });
+
   testWidgets('Register and save a course', (t) async {
     final api = TestApi();
     await t.pumpWidget(MyApp(api: api));
@@ -263,6 +328,7 @@ void main() {
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(find.text('My Courses'), findsOneWidget);
+    expect(find.text('Flutter'), findsOneWidget);
     expect(api.name, 'Test Student');
     expect(api.writes.single['code'], 'CS301');
   });
@@ -301,7 +367,7 @@ void main() {
   });
   test('Course color, code and entry attachment are preserved', () {
     final item = Course.fromJson({...course, 'color': 'Rose'});
-    final entry = Entry.fromJson({
+    final entry = Note.fromJson({
       ...note('2027-02-03'),
       'attachment_path': 'a/1.jpeg',
     });

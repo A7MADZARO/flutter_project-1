@@ -21,8 +21,8 @@ void main() {
   test('Preserve course order and keep empty notebooks', () {
     final result = buildNotebooks(courses, [note('1', 'a')]);
     expect(result.map((course) => course.id), ['b', 'a']);
-    expect(result.first.entries, isEmpty);
-    expect(result.last.entries.single.id, '1');
+    expect(result.first.notes, isEmpty);
+    expect(result.last.notes.single.id, '1');
   });
 
   test('Group interleaved notes by course without reordering them', () {
@@ -32,21 +32,21 @@ void main() {
       note('1', 'b'),
       note('0', 'missing'),
     ]);
-    expect(result.first.entries.map((entry) => entry.id), ['3', '1']);
-    expect(result.last.entries.single.id, '2');
+    expect(result.first.notes.map((entry) => entry.id), ['3', '1']);
+    expect(result.last.notes.single.id, '2');
   });
 
   test('Refreshing creates independent notebooks without duplicate entries', () {
     final rows = [note('1', 'a')];
     final first = buildNotebooks(courses, rows);
     final next = buildNotebooks(courses, rows);
-    first.last.entries.clear();
-    expect(next.last.entries.single.id, '1');
+    first.last.notes.clear();
+    expect(next.last.notes.single.id, '1');
   });
 
   test('Search combines text, category and bookmark filters', () {
-    final saved = Entry.fromJson(note('1', 'b', saved: true));
-    final other = Entry.fromJson(note('2', 'b'));
+    final saved = Note.fromJson(note('1', 'b', saved: true));
+    final other = Note.fromJson(note('2', 'b'));
     expect(saved.matches('  WIDGET ', 'Lecture note', true), isTrue);
     expect(saved.matches('العناصر', 'All', true), isTrue);
     expect(saved.matches('widget', 'Resource', true), isFalse);
@@ -63,7 +63,7 @@ void main() {
       note('middle', 'b', date: '2027-01-01'),
     ]);
     expect(timeline(result).map((entry) => entry.id), ['first', 'middle', 'later']);
-    expect(result.first.entries.map((entry) => entry.id), ['later', 'undated', 'middle']);
+    expect(result.first.notes.map((entry) => entry.id), ['later', 'undated', 'middle']);
     expect(timeline([]), isEmpty);
   });
 }

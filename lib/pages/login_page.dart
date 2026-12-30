@@ -12,13 +12,28 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends RequestState<LoginPage> {
   final form = GlobalKey<FormState>();
-  String email = '', password = '', name = '';
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String name = '';
   bool register = false, hidden = true;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
 
   void submit() {
     if (!form.currentState!.validate()) return;
     form.currentState!.save();
-    run(() => widget.api.authenticate(email, password, fullName: register ? name : null));
+    run(
+      () => widget.api.authenticate(
+        _emailController.text.trim(),
+        _passwordController.text,
+        fullName: register ? name : null,
+      ),
+    );
   }
 
   String? checkEmail(String? text) {
@@ -34,6 +49,8 @@ class _LoginPageState extends RequestState<LoginPage> {
 
   void switchForm() {
     form.currentState?.reset();
+    _emailController.clear();
+    _passwordController.clear();
     setState(() {
       register = !register;
       error = null;
@@ -59,7 +76,7 @@ class _LoginPageState extends RequestState<LoginPage> {
           prefixIcon: Icon(Icons.alternate_email),
         ),
         validator: checkEmail,
-        onSaved: (v) => email = v!.trim(),
+        controller: _emailController,
       ),
       const SizedBox(height: 14),
       TextFormField(
@@ -75,7 +92,7 @@ class _LoginPageState extends RequestState<LoginPage> {
           ),
         ),
         validator: checkPassword,
-        onSaved: (v) => password = v!,
+        controller: _passwordController,
         onFieldSubmitted: (_) => submit(),
       ),
       const SizedBox(height: 20),

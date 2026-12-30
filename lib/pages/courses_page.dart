@@ -5,8 +5,8 @@ import '../services/notebook_api.dart';
 import '../widgets/shared.dart';
 import 'dates_page.dart';
 import 'entry_details_page.dart';
-import 'editor_page.dart';
-import 'notebook_page.dart';
+import 'add_course_page.dart';
+import 'course_details_page.dart';
 import 'login_page.dart';
 
 class CoursesPage extends StatefulWidget {
@@ -23,16 +23,34 @@ class _CoursesPageState extends RequestState<CoursesPage> {
   @override
   void initState() {
     super.initState();
-    reload();
+    _loadCourses();
   }
 
-  Future<void> reload() => run(() async {
+  Future<void> _loadCourses() => run(() async {
     courses = await api.load();
   });
 
   Future<void> visit(Widget page) async {
     await open(context, page);
-    if (mounted) await reload();
+    if (mounted) await _loadCourses();
+  }
+
+  Future<void> _editCourse([Course? course]) async {
+    final saved = await Navigator.push<Course>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddCoursePage(api: api, course: course),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (course == null) {
+        courses.insert(0, saved);
+      } else {
+        saved.notes.addAll(course.notes);
+        courses[courses.indexOf(course)] = saved;
+      }
+    });
   }
 
   Future<void> remove(Course course) async {
@@ -43,7 +61,7 @@ class _CoursesPageState extends RequestState<CoursesPage> {
     await run(() async {
       await server.write('courses', null, course.id);
       courses.remove(course);
-      for (final entry in course.entries) {
+      for (final entry in course.notes) {
         if (!mounted) return;
         await cleanup(server, entry.attachment, context);
       }
@@ -56,13 +74,8 @@ class _CoursesPageState extends RequestState<CoursesPage> {
       leading: book(colorOf(course.color)),
       title: Text(course.name, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text(course.code),
-      onTap: () => visit(NotebookPage(api, course)),
-      trailing: editMenu(
-        'course',
-        () => visit(Editor.course(api, course)),
-        () => remove(course),
-        enabled: !busy,
-      ),
+      onTap: () => visit(CourseDetailsPage(api: api, course: course)),
+      trailing: editMenu('course', () => _editCourse(course), () => remove(course), enabled: !busy),
     ),
   );
 
@@ -71,33 +84,32 @@ class _CoursesPageState extends RequestState<CoursesPage> {
     appBar: AppBar(
       title: const Text('My Courses', style: heading),
       actions: [
-        actionIcon('Refresh', Icons.refresh, busy ? null : reload),
+        actionIcon('Refresh', Icons.refresh, busy ? null : _loadCourses),
         actionIcon('Profile', Icons.account_circle_outlined, () => open(context, Profile(api))),
       ],
     ),
-    floatingActionButton: addButton(
-      'New course',
-      busy ? null : () => visit(Editor.course(api, null)),
+    floatingActionButton: addButton('New course', busy ? null : _editCourse),
+    body: notebookList(
+      header: [
+        FilledButton.icon(
+          icon: const Icon(Icons.event_outlined),
+          label: const Text('Important dates'),
+          onPressed: busy ? null : () => open(context, DatesPage(api, courses)),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.auto_awesome_outlined),
+          label: const Text('Ask your notebook'),
+          onPressed: busy || courses.isEmpty ? null : () => visit(Assistant(api, courses)),
+        ),
+        const SizedBox(height: 20),
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) retry(error!, _loadCourses),
+        if (!busy && error == null && courses.isEmpty)
+          empty('Create your first course to start taking notes.'),
+      ],
+      itemCount: courses.length,
+      itemBuilder: (context, index) => courseCard(courses[index]),
     ),
-    body: pageList([
-      FilledButton.icon(
-        icon: const Icon(Icons.event_outlined),
-        label: const Text('Important dates'),
-        onPressed: busy ? null : () => open(context, DatesPage(api, courses)),
-      ),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.auto_awesome_outlined),
-        label: const Text('Ask your notebook'),
-        onPressed: busy || courses.isEmpty ? null : () => visit(Assistant(api, courses)),
-      ),
-      const SizedBox(height: 20),
-      if (busy) const LinearProgressIndicator(),
-      if (error != null) retry(error!, reload),
-      if (!busy && error == null && courses.isEmpty)
-        empty('Create your first course to start taking notes.'),
-      for (final course in courses) courseCard(course),
-      const SizedBox(height: 80),
-    ]),
   );
 }
