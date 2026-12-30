@@ -44,10 +44,8 @@ class SessionStorage extends sb.LocalStorage {
       // Older installs stored the session without the SDK's token_type field.
       session['token_type'] ??= 'bearer';
       return jsonEncode(session);
-    } on FormatException {
-      await removePersistedSession();
-      return null;
-    } on TypeError {
+    } catch (error) {
+      if (error is! FormatException && error is! TypeError) rethrow;
       await removePersistedSession();
       return null;
     }
@@ -80,6 +78,8 @@ class NotebookApi extends ChangeNotifier {
   String get name =>
       _supabase.auth.currentUser?.userMetadata?['full_name']?.toString() ?? email.split('@').first;
 
+  String _requireUser() => uid ?? (throw const Problem('Sign in again.'));
+
   Future<T> _run<T>(Future<T> Function() action) async {
     try {
       return await action().timeout(const Duration(seconds: 30));
@@ -97,14 +97,13 @@ class NotebookApi extends ChangeNotifier {
       };
       throw Problem(messages[e.code] ?? 'Authentication failed. Try again.', status);
     } on sb.PostgrestException catch (e) {
-      if (e.code == '42501') throw const Problem('Access denied for this account.', 403);
-      if (e.code == 'PGRST116') {
-        throw const Problem('Item unavailable. Refresh and try again.', 404);
-      }
-      if (e.code == '23503') {
-        throw const Problem('The course no longer exists. Refresh your list.', 409);
-      }
-      throw const Problem('Could not complete the request. Refresh and try again.');
+      const errors = {
+        '42501': Problem('Access denied for this account.', 403),
+        'PGRST116': Problem('Item unavailable. Refresh and try again.', 404),
+        '23503': Problem('The course no longer exists. Refresh your list.', 409),
+      };
+      throw errors[e.code] ??
+          const Problem('Could not complete the request. Refresh and try again.');
     } on sb.StorageException catch (e) {
       final status = int.tryParse(e.statusCode ?? '') ?? 0;
       throw Problem(
@@ -120,10 +119,8 @@ class NotebookApi extends ChangeNotifier {
         429: 'Too many requests. Wait a moment before trying again.',
         503: 'Assistant unavailable. Check the server configuration.',
       };
-      throw Problem(
-        messages[e.status] ?? 'Could not reach the assistant. Try again later.',
-        e.status,
-      );
+      final message = messages[e.status] ?? 'Could not reach the assistant. Try again later.';
+      throw Problem(message, e.status);
     } on TimeoutException {
       throw const Problem('Connection timed out. Refresh before retrying.');
     }
@@ -146,8 +143,7 @@ class NotebookApi extends ChangeNotifier {
 
   Future<AiResult> assist(String action, {String? question, String? courseId, String? entryId}) =>
       _run(() async {
-        final owner = uid;
-        if (owner == null) throw const Problem('Sign in again.');
+        final owner = _requireUser();
         final response = await _supabase.functions.invoke(
           'notebook-ai',
           body: {
@@ -168,8 +164,7 @@ class NotebookApi extends ChangeNotifier {
   Future<List<Json>> _rows(String table, String? courseId) async {
     const size = 250;
     final rows = <Json>[];
-    final owner = uid;
-    if (owner == null) throw const Problem('Sign in again.');
+    final owner = _requireUser();
     while (true) {
       var query = _supabase.from(table).select();
       if (courseId != null) {
@@ -198,19 +193,15 @@ class NotebookApi extends ChangeNotifier {
   });
 
   Future<Json> write(String table, Json? values, [String? id]) => _run<Json>(() async {
-    if (uid == null) throw const Problem('Sign in again.');
-    if (table != 'courses' && table != 'notes') {
-      throw const Problem('Invalid table.');
-    }
+    _requireUser();
+    if (table != 'courses' && table != 'notes') throw const Problem('Invalid table.');
     final query = _supabase.from(table);
     if (id == null) {
       if (values == null) throw const Problem('Missing row id.');
       return await query.insert(values).select().single();
     }
-    if (values == null) {
-      return await query.delete().eq('id', id).select().single();
-    }
-    return await query.update(values).eq('id', id).select().single();
+    final change = values == null ? query.delete() : query.update(values);
+    return await change.eq('id', id).select().single();
   });
 
   String _path(String path) {
@@ -251,13 +242,9 @@ String imageType(Uint8List data) {
   if (data.length > 3145728) throw const Problem('Maximum image size is 3 MB.');
   if (data.length >= 12) {
     if (data[0] == 255 && data[1] == 216 && data[2] == 255) return 'jpeg';
-    if (data[0] == 137 && String.fromCharCodes(data.sublist(1, 4)) == 'PNG') {
-      return 'png';
-    }
-    if (String.fromCharCodes(data.sublist(0, 4)) == 'RIFF' &&
-        String.fromCharCodes(data.sublist(8, 12)) == 'WEBP') {
-      return 'webp';
-    }
+    final header = String.fromCharCodes(data, 0, 12);
+    if (header.startsWith('\x89PNG')) return 'png';
+    if (header.startsWith('RIFF') && header.endsWith('WEBP')) return 'webp';
   }
   throw const Problem('Please select a JPEG, PNG or WebP image.');
 }

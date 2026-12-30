@@ -63,10 +63,7 @@ class _EditorState extends RequestState<Editor> {
 
   Future<void> saveNote() async {
     final api = widget.api;
-    String? uploaded;
-    if (selectedImage != null) {
-      uploaded = await api.upload(selectedImage!);
-    }
+    final uploaded = selectedImage == null ? null : await api.upload(selectedImage!);
     final path = uploaded ?? existingPath;
     values.addAll({
       'course_id': course!.id,
@@ -87,16 +84,13 @@ class _EditorState extends RequestState<Editor> {
       rethrow;
     }
     final old = entry?.attachment;
-    if (mounted && old != null && old != path) {
-      await cleanup(api, old, context);
-    }
+    if (mounted && old != path) await cleanup(api, old, context);
   }
 
   Future<void> pickDate() async {
-    final current = event ?? DateTime.now();
     final value = await showDatePicker(
       context: context,
-      initialDate: current,
+      initialDate: event ?? DateTime.now(),
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
     );
@@ -140,12 +134,7 @@ class _EditorState extends RequestState<Editor> {
         value: bookmarked,
         onChanged: (v) => setState(() => bookmarked = v),
       ),
-      if (selectedImage != null)
-        Image.memory(
-          selectedImage!,
-          height: 150,
-          errorBuilder: (_, a, b) => const Text('Invalid image'),
-        ),
+      if (selectedImage != null) noteImage(selectedImage!, height: 150, error: 'Invalid image'),
       OutlinedButton.icon(
         onPressed: choose,
         icon: const Icon(Icons.image_outlined),

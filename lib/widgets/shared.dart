@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../services/notebook_api.dart';
@@ -18,10 +20,8 @@ Color colorOf(String color) {
   return pine;
 }
 
-String message(Object error) {
-  if (error is Problem) return error.message;
-  return 'Something went wrong. Try again.';
-}
+String message(Object error) =>
+    error is Problem ? error.message : 'Something went wrong. Try again.';
 
 void tell(BuildContext context, String text) {
   final messenger = ScaffoldMessenger.of(context);
@@ -29,17 +29,16 @@ void tell(BuildContext context, String text) {
   messenger.showSnackBar(SnackBar(content: Text(text)));
 }
 
-Future<T?> open<T>(BuildContext context, Widget page) {
-  final route = MaterialPageRoute<T>(builder: (context) => page);
-  return Navigator.push(context, route);
-}
+Future<T?> open<T>(BuildContext context, Widget page) =>
+    Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
 
-Widget narrow(Widget child) => Align(
+Widget pageList(List<Widget> children) => Align(
   alignment: Alignment.topCenter,
-  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: child),
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 760),
+    child: ListView(padding: const EdgeInsets.all(20), children: children),
+  ),
 );
-Widget pageList(List<Widget> children) =>
-    narrow(ListView(padding: const EdgeInsets.all(20), children: children));
 
 Widget field(
   String title,
@@ -105,6 +104,9 @@ Future<bool> confirm(
     ) ??
     false;
 
+Widget noteImage(Uint8List data, {double? height, required String error}) =>
+    Image.memory(data, height: height, errorBuilder: (_, a, b) => Text(error));
+
 Widget book(Color color, {double size = 50}) => Container(
   width: size,
   height: size * 1.12,
@@ -124,13 +126,7 @@ Widget addButton(String title, VoidCallback? onPressed) => FloatingActionButton.
 Widget editMenu(String kind, VoidCallback edit, VoidCallback remove, {bool enabled = true}) =>
     PopupMenuButton<String>(
       enabled: enabled,
-      onSelected: (action) {
-        if (action == 'edit') {
-          edit();
-        } else {
-          remove();
-        }
-      },
+      onSelected: (action) => action == 'edit' ? edit() : remove(),
       itemBuilder: (_) => [
         PopupMenuItem(value: 'edit', child: Text('Edit $kind')),
         PopupMenuItem(value: 'delete', child: Text('Delete $kind')),
@@ -173,12 +169,11 @@ abstract class RequestState<T extends StatefulWidget> extends State<T> {
   }
 }
 
-Future<void> cleanup(NotebookApi api, String path, BuildContext context) async {
+Future<void> cleanup(NotebookApi api, String? path, BuildContext context) async {
+  if (path == null) return;
   try {
     await api.removeImage(path);
   } catch (_) {
-    if (context.mounted) {
-      tell(context, 'Could not remove the previous image.');
-    }
+    if (context.mounted) tell(context, 'Could not remove the previous image.');
   }
 }
