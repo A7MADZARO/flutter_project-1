@@ -2,6 +2,8 @@
 
 [Setup](../README.md) · [Schema and policies](database.md)
 
+**Live Gemini run, 2026-12-30** · [Six scenarios passed with the deployed function](gemini-live-results.md). The report includes the exact prompts, expected results, returned answers and source entries.
+
 **Local run, 2026-12-30** · Latest-lecture fix · Node.js 24.21.0
 
 Run `node --test checks/assistant.mjs` from the repository root. The [test harness](../checks/assistant.mjs) executes the actual [Edge Function](../supabase/functions/notebook-ai/index.ts) with simulated Auth, database and Gemini responses. It inspects the outgoing query, selected excerpts, source mapping and returned HTTP status. The example answers are fixtures. No live model generated them and no credentials are needed.
@@ -44,14 +46,14 @@ All three fixtures use the title `Layout`. Cases 2 and 10 include O1. For a manu
 | Unknown question, quota error, then successful question | Show feedback and let the user open the source. | Insufficient information and rate-limit messages appeared, then the cited entry opened. |
 | Preview, cancel, then approve a summary | Keep the original until explicit approval. | Zero writes after cancel, one write after confirmation. |
 
-## Live demo checklist
+## Live coverage and remaining demo checks
 
-On 2026-12-30, two authenticated clients queried the deployed assistant using each other's test course IDs. This tested data isolation only. It did not exercise a live Gemini answer or the new lecture selection on the server.
+The [live Gemini run](gemini-live-results.md) used a separate set of sample entries from the local tests. The two-account isolation check ran independently.
 
 | Action | Expected behavior | Live observation |
 | --- | --- | --- |
-| Repeat cases 1–3 and 9. Open each citation. | Match the requested course and latest lecture. A missing fact should be acknowledged. | Pending |
-| Add an OOP Important date with an event date next Tuesday in the next calendar week. Ask “What important dates do I have next week?” | Cite the OOP entry with its saved date across all courses. Exclude it in Flutter-only scope. | Pending |
-| Summarize and organize F2. Cancel one draft, approve the other and reopen the note. | Preserve the original after cancellation. Persist only the approved text. | Pending |
+| Ask about the latest lecture and an unknown classroom. | Match the requested course and avoid inventing facts. | Both English and Arabic questions returned PINE-73 with the Layout source. The classroom question returned no answer or sources. Opening citations on a device remains untested. |
+| Ask about next week's dates across courses. | Cite the OOP submission with its saved date. | Returned 2027-01-05 and the correct entry. Exclusion in Flutter-only scope remains untested. |
+| Summarize and organize Layout. Reload the note. | Preserve the original until approval. | Both drafts cited Layout. The original was unchanged. Cancel and approval were exercised in widget tests only. |
 | Disconnect the test device during a question, reconnect and retry. | Show recoverable feedback. The notebook should remain usable. | Pending |
 | Query the other account's test course in both directions. | Never return the other user's content or sources. | Passed. Both requests returned empty answers and source lists. See the [isolation check](database.md#verify-the-deployment). |

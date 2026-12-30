@@ -4,6 +4,8 @@ A Flutter app for keeping course notes, images, bookmarks and important dates in
 
 [Database diagram and security policies](docs/database.md) · [AI test cases and results](docs/ai-tests.md) · [Read-only schema check](docs/inspect.sql)
 
+All six [live Gemini scenarios](docs/gemini-live-results.md) passed on 30 December 2026. The report includes the expected answers, actual responses and source entries.
+
 ## Run the mobile app
 
 Use Flutter with the Dart SDK supported by [pubspec.lock](pubspec.lock) (Flutter 3.47.0 or newer, Dart 3.13.x or newer within 3.x), Git and an Android emulator or connected device. Start the device before running these commands.
